@@ -44,10 +44,18 @@
   .hint{background:var(--card2);border-left:3px solid var(--accent);padding:9px 12px;border-radius:8px;margin-bottom:10px}
   #stageWrap{width:100%;display:flex;justify-content:center;background:#000;border-radius:10px;overflow:hidden}
   #stage{display:block;touch-action:manipulation}
-  #stage.tappable{cursor:crosshair}
-  .controls{display:flex;align-items:center;gap:8px;margin-top:10px}
+  #stage.tappable{cursor:crosshair;touch-action:none}
+  .controls{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .setupbar{margin-top:8px;background:var(--card2);border-radius:10px;padding:10px 12px}
+  .setupbar .msg{font-size:14px}
+  .setupbar .msg .warn,.setupbar .msg .alert{margin-top:6px;padding:7px 10px}
+  .setupbar .row{margin-top:8px}
+  .nudge{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:13px}
+  .nudge .btn{font-size:20px}
   .controls input[type=range]{flex:1;min-width:60px;accent-color:var(--accent)}
-  .time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;min-width:92px;text-align:right}
+  #stageWrap{position:relative}
+  .time{position:absolute;left:8px;top:8px;z-index:2;pointer-events:none;font-variant-numeric:tabular-nums;font-size:12px;
+    color:#fff;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:6px}
   select,input[type=number]{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;
     padding:7px 8px;font:inherit;min-height:38px}
   input[type=number]{width:80px}
@@ -85,6 +93,16 @@
   .st-ok{color:var(--good)} .st-off{color:#ffcf5a} .st-na{color:var(--muted)}
   #compareTable td:nth-child(n+2),#compareTable th:nth-child(n+2){text-align:left;white-space:normal}
   #compareTable tbody tr{cursor:default}
+  /* phones: tighter spacing, bigger touch targets, no iOS zoom on inputs */
+  @media (max-width:600px){
+    main{padding:8px 6px 40px} .card{padding:10px;border-radius:12px;margin-bottom:10px}
+    header{padding:10px 12px} header .tag{display:none}
+    select,input[type=number],textarea{font-size:16px}
+    .btn.icon{width:44px;min-height:44px}
+    .settings{grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+    .settings .small{display:none}
+    .setupbar{padding:8px 10px}
+  }
 </style>
 </head>
 <body>
@@ -118,17 +136,28 @@
 
   <!-- WORKSPACE -->
   <section class="card" id="workspace" hidden>
-    <div class="hint" id="hint"></div>
-    <div id="stageWrap"><canvas id="stage"></canvas></div>
-    <div class="controls">
+    <div class="hint" id="hint" hidden></div>
+    <div id="stageWrap"><canvas id="stage"></canvas><span class="time" id="timeLbl">0.00 / 0.00 s</span></div>
+    <div class="controls" id="controls">
       <button class="btn icon" id="playBtn" title="Play / pause">▶</button>
       <button class="btn icon" id="backBtn" title="Previous frame">‹</button>
       <input type="range" id="scrub" min="0" max="1000" value="0" step="1">
       <button class="btn icon" id="fwdBtn" title="Next frame">›</button>
-      <span class="time" id="timeLbl">0.00 / 0.00 s</span>
     </div>
 
     <div id="setupPanel">
+      <div class="setupbar" id="setupBar">
+        <div class="msg" id="setupMsg"></div>
+        <div class="row" id="setupBtns">
+          <button class="btn primary" id="useSnap" hidden>✓ Use this circle</button>
+          <button class="btn" id="useMine" hidden>Use mine instead</button>
+          <span class="nudge" id="nudge" hidden>Size <button class="btn icon" id="rMinus" title="Smaller circle">−</button><button class="btn icon" id="rPlus" title="Bigger circle">+</button></span>
+          <button class="btn primary big" id="trackBtn" hidden>Track bar path</button>
+          <button class="btn" id="cancelBtn" hidden>Cancel</button>
+          <span class="muted small" id="progLbl"></span>
+        </div>
+        <div class="progress" id="progBar" hidden><div></div></div>
+      </div>
       <div class="settings">
         <label>Lift
           <select id="lift"><option value="snatch">Snatch</option><option value="clean">Clean</option><option value="cj">Clean &amp; Jerk</option><option value="psnatch">Power Snatch</option><option value="pclean">Power Clean</option></select>
@@ -140,20 +169,13 @@
         </label>
         <label>Plate diameter (cm)
           <input type="number" id="plateCm" value="45" min="10" max="60" step="0.5">
-          <span class="small">Standard bumper / 20 kg plate = 45 cm</span>
+          <span class="small">Size of the plate nearest the camera, the one you circle. Standard bumper / 20 kg plate = 45 cm.</span>
         </label>
         <label>Colour tolerance: <span id="tolVal">50</span>
           <input type="range" id="tol" min="1" max="100" value="50">
           <span class="small">Raise it if the green area misses parts of the plate; lower it if it spills onto the background.</span>
         </label>
       </div>
-      <div id="calibInfo"></div>
-      <div class="row" style="margin-top:12px">
-        <button class="btn primary big" id="trackBtn" disabled>Track bar path</button>
-        <button class="btn" id="cancelBtn" hidden>Cancel</button>
-        <span class="muted small" id="progLbl"></span>
-      </div>
-      <div class="progress" id="progBar" hidden><div></div></div>
     </div>
 
     <div id="reviewPanel" hidden>
@@ -296,6 +318,8 @@ const S = {
   url:null, vw:0, vh:0, duration:0, pw:0, ph:0, scale:1,
   mode:'none',            // 'setup' | 'review'
   color:null, tap:null, calib:null, R:null,
+  // plate setup: 'draw' (no circle yet) -> 'confirm' (circle drawn, maybe snapped) -> 'ready' (colours learned)
+  setup:'draw', drag:null, drawn:null, snap:null, cur:null, model:null, lut:null, modelId:0, quality:null,
   tol:50, plateCm:45, fps:30, facing:1,
   lift:'snatch', start:'floor', heightCm:null, loadKg:null, chartPhase:'clean',
   track:null, result:null, sel:null,
@@ -491,12 +515,25 @@ function detectPlate(data,W,H,o){
     rx1=Math.min(W,Math.ceil(o.roiCenter.x+m)); ry1=Math.min(H,Math.ceil(o.roiCenter.y+m));
     if(rx1-rx0<8 || ry1-ry0<8){ rx0=0; ry0=0; rx1=W; ry1=H; } }
   const w=rx1-rx0, h=ry1-ry0;
-  const m=cleanMask(computeMask(data,W,rx0,ry0,w,h,o.color,o.tol),w,h);
+  const raw = o.lut ? lutMask(data,W,rx0,ry0,w,h,o.lut) : computeMask(data,W,rx0,ry0,w,h,o.color,o.tol);
+  const m=cleanMask(raw,w,h);
   const minA=o.R ? Math.max(20, 0.12*Math.PI*o.R*o.R) : 20;
   const {lab, all, blobs}=labelBlobs(m,w,h,minA);
   if(!blobs.length) return null;
-  let best=null;
-  if(o.target){
+  let best=null, a=null;
+  if(o.R && !o.roiCenter){
+    // Searching the whole frame (start, or plate lost): only accept a plate-sized round blob,
+    // nearest to where the plate was. Stops the tracker jumping to background objects of the same colour.
+    const tgt=o.target ? {x:o.target.x-rx0, y:o.target.y-ry0} : null;
+    const cand=blobs.map(b=>({b, d: tgt ? Math.hypot(b.cx-tgt.x, b.cy-tgt.y) : -b.area})).sort((p,q)=>p.d-q.d);
+    for(const {b,d} of cand.slice(0,8)){
+      if(o.maxDist && tgt && d>o.maxDist) break;
+      const ab=analyzeBlob(lab,w,b);
+      const edge = b.x0+rx0<=1 || b.y0+ry0<=1 || b.x1+rx0>=W-2 || b.y1+ry0>=H-2;
+      if(ab.r>=(edge?0.4:0.6)*o.R && ab.r<=1.35*o.R){ best=b; a=ab; break; }
+    }
+    if(!best) return null;
+  } else if(o.target){
     const tx=Math.round(o.target.x-rx0), ty=Math.round(o.target.y-ry0);
     if(tx>=0 && ty>=0 && tx<w && ty<h){ const id=lab[ty*w+tx]; if(id && all[id-1].area>=minA) best=all[id-1]; }
     if(!best){ let bd=Infinity;
@@ -504,7 +541,7 @@ function detectPlate(data,W,H,o){
       if(o.maxDist && bd>o.maxDist) return null; }
   } else best=blobs.reduce((a,b)=>b.area>a.area?b:a);
 
-  const a=analyzeBlob(lab,w,best);
+  if(!a) a=analyzeBlob(lab,w,best);
   const cx=a.cx+rx0, cy=a.cy+ry0;
   const touches = best.x0+rx0<=1 || best.y0+ry0<=1 || best.x1+rx0>=W-2 || best.y1+ry0>=H-2;
   // edge points in frame coords, excluding points lying on the frame border (they are not plate edge)
@@ -547,7 +584,7 @@ const CODEC_MSG = `<b>This browser can't play this video.</b><br>
 async function loadFile(file){
   $('#loadError').hidden=true;
   video.pause(); cancelAnimationFrame(S.raf);
-  Object.assign(S,{color:null,tap:null,calib:null,R:null,track:null,result:null,sel:null,maskCache:null});
+  Object.assign(S,{color:null,tap:null,track:null,result:null,sel:null}); resetSetup();
   $('#results').hidden=true;
   if(S.url) URL.revokeObjectURL(S.url);
   S.url=URL.createObjectURL(file);
@@ -571,9 +608,91 @@ async function loadFile(file){
   $('#workspace').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
+/* ------------------- plate colour model (learned) ------------------- */
+// The plate can have several colours (e.g. a white donut plate with a yellow/red centre showing through).
+// We learn which colours are common INSIDE the circle you drew but rare in the rest of the frame,
+// and track any pixel with those colours. Works for one-colour plates too.
+const NBINS = 16*16 + 8;           // 16 hues x 4 saturations x 4 brightnesses + 8 greys/whites
+function binOf(r,g,b){
+  const mx = r>g ? (r>b?r:b) : (g>b?g:b), mn = r<g ? (r<b?r:b) : (g<b?g:b), c=mx-mn, v=mx/255, s=mx? c/mx : 0;
+  if(s<0.25) return 256 + Math.min(7,(v*8)|0);
+  let h; if(mx===r) h=60*((g-b)/c); else if(mx===g) h=60*((b-r)/c+2); else h=60*((r-g)/c+4); if(h<0) h+=360;
+  return Math.min(15,(h/22.5)|0)*16 + Math.min(3,(s*4)|0)*4 + Math.min(3,(v*4)|0);
+}
+function learnPlate(data,W,H,cx,cy,R){
+  const fin=new Float64Array(NBINS), fout=new Float64Array(NBINS); let nin=0, nout=0;
+  const rin=0.92*R, rout=1.15*R;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){
+    const d=Math.hypot(x-cx,y-cy); if(d>=rin && d<=rout) continue;
+    const i=(y*W+x)*4, b=binOf(data[i],data[i+1],data[i+2]);
+    if(d<rin){ fin[b]++; nin++; } else { fout[b]++; nout++; } }
+  const p=new Float32Array(NBINS);
+  for(let b=0;b<NBINS;b++){ const a=fin[b]/Math.max(1,nin), o=fout[b]/Math.max(1,nout); p[b] = a<0.003 ? 0 : a/(a+o); }
+  return p;
+}
+const tolToThr = tol => 0.8 - 0.005*tol;        // tolerance 50 -> plate-likelihood above 0.55
+// 32x32x32 RGB lookup table -> 1 if that colour belongs to the plate. Fast per-pixel test.
+function buildLut(p,thr){
+  const lut=new Uint8Array(32768);
+  for(let i=0;i<32768;i++){ const r=((i>>10)&31)*8+4, g=((i>>5)&31)*8+4, b=(i&31)*8+4; lut[i] = p[binOf(r,g,b)]>thr ? 1 : 0; }
+  return lut;
+}
+function lutMask(data,W,rx0,ry0,w,h,lut){
+  const m=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){ let i=((y+ry0)*W+rx0)*4, o=y*w;
+    for(let x=0;x<w;x++,i+=4,o++) m[o]=lut[((data[i]>>3)<<10)|((data[i+1]>>3)<<5)|(data[i+2]>>3)]; }
+  return m;
+}
+
+/* -------------------- snap a hand-drawn circle to the rim -------------------- */
+// Circle fit that tolerates many outliers: refit while trimming points far from the circle, tighter each time.
+function trimmedCircle(px,py){
+  let use=null, k=kasa(px,py); if(!k) return null;
+  for(const f of [0.15,0.08,0.05]){
+    const thr=Math.max(1.5, f*k.r); use=new Uint8Array(px.length); let n=0;
+    for(let i=0;i<px.length;i++) if(Math.abs(Math.hypot(px[i]-k.x,py[i]-k.y)-k.r)<thr){ use[i]=1; n++; }
+    if(n<8) return null;
+    const k2=kasa(px,py,use); if(!k2) return null; k=k2;
+  }
+  let ss=0, c=0; for(let i=0;i<px.length;i++){ const e=Math.abs(Math.hypot(px[i]-k.x,py[i]-k.y)-k.r); if(e<Math.max(1.5,0.05*k.r)){ ss+=e*e; c++; } }
+  k.rms=Math.sqrt(ss/Math.max(1,c)); k.inlier=c/px.length; return k;
+}
+// Casts rays from the circle's centre and finds the strongest colour change near your circle's edge,
+// then fits a circle to those edge points (outliers such as logos or the plate behind are trimmed).
+function snapCircle(data,c){
+  const W=S.pw, H=S.ph;
+  const px=(x,y)=>{ const xi=Math.round(x), yi=Math.round(y); if(xi<0||yi<0||xi>=W||yi>=H) return null; const i=(yi*W+xi)*4; return i; };
+  let cur={x:c.x, y:c.y, r:c.r}, fit=null;
+  for(const span of [0.22, 0.1]){
+    const bx=[], by=[], N=120, step=0.5, K=4;
+    for(let k=0;k<N;k++){
+      const a=k/N*2*Math.PI, ca=Math.cos(a), sa=Math.sin(a), s0=cur.r*(1-span)-K*step, s1=cur.r*(1+span)+K*step;
+      const idx=[]; for(let s=s0; s<=s1; s+=step) idx.push(px(cur.x+s*ca, cur.y+s*sa));
+      let best=-1, bs=0;
+      for(let j=K;j<idx.length-K;j++){
+        let ok=true, r1=0,g1=0,b1=0, r2=0,g2=0,b2=0;
+        for(let q=1;q<=K;q++){ const u=idx[j-q], v=idx[j+q]; if(u==null||v==null){ ok=false; break; }
+          r1+=data[u]; g1+=data[u+1]; b1+=data[u+2]; r2+=data[v]; g2+=data[v+1]; b2+=data[v+2]; }
+        if(!ok) continue;
+        const d=Math.hypot(r1-r2,g1-g2,b1-b2)/K; if(d>bs){ bs=d; best=j; }
+      }
+      if(best>=0 && bs>=24){ const s=s0+best*step; bx.push(cur.x+s*ca); by.push(cur.y+s*sa); }
+    }
+    if(bx.length<N*0.35) return null;
+    const k=trimmedCircle(bx,by);
+    // first pass starts from your rough circle, so many rays hit logos / the plate behind / the body;
+    // the second, tighter pass around the refined circle must agree well
+    if(!k || k.inlier<(span>0.2?0.3:0.5) || k.rms>Math.max(1,0.045*k.r)) return null;
+    cur={x:k.x, y:k.y, r:k.r}; fit=k;
+  }
+  if(Math.abs(cur.r-c.r)>0.25*c.r || Math.hypot(cur.x-c.x,cur.y-c.y)>0.35*c.r) return null;   // fingers are rarely dead-centre
+  return {...cur, rms:fit.rms, inlier:fit.inlier};
+}
+
 /* ------------------------------ setup ------------------------------ */
 function grabFrame(){ pctx.drawImage(video,0,0,S.pw,S.ph); return pctx.getImageData(0,0,S.pw,S.ph).data; }
 
+// One-colour sample around a point (used only when you tap without dragging).
 function sampleColor(data, px, py){
   const W=S.pw, H=S.ph, x0=Math.round(px), y0=Math.round(py);
   const pick=(rad, filt)=>{ const out=[];
@@ -581,41 +700,106 @@ function sampleColor(data, px, py){
       const i=(y*W+x)*4, c=rgbToHsv(data[i],data[i+1],data[i+2]); if(!filt||filt(c)) out.push(c); }
     return out; };
   let px_=pick(3);
-  let medS=median(px_.map(c=>c.s));
-  // Tapped the grey hub? Look around for the coloured part of the plate.
-  if(medS<0.22){ const ring=pick(Math.round(Math.max(S.pw,S.ph)*0.04), c=>c.s>0.35 && c.v>0.25); if(ring.length>40){ px_=ring; medS=median(px_.map(c=>c.s)); } }
+  let medS=median(px_.map(c=>c.s)), medV=median(px_.map(c=>c.v));
+  // Tapped the grey metal hub (dull grey, not bright white)? Look around for the coloured part of the plate.
+  if(medS<0.22 && medV<0.6){ const ring=pick(Math.round(Math.max(S.pw,S.ph)*0.04), c=>c.s>0.35 && c.v>0.25); if(ring.length>40){ px_=ring; medS=median(px_.map(c=>c.s)); } }
   const h0=px_[Math.floor(px_.length/2)].h;
   const dh=median(px_.map(c=>((c.h-h0+540)%360)-180));
   return {h:(h0+dh+360)%360, s:medS, v:median(px_.map(c=>c.v))};
 }
 
-async function onTap(px,py){
-  if(S.busy) return;
+function resetSetup(){ Object.assign(S,{setup:'draw', drag:null, drawn:null, snap:null, cur:null, model:null, lut:null, calib:null, R:null, quality:null, maskCache:null}); }
+
+// Pointer down on the centre: start drawing a circle.
+function startCircle(px,py){
+  video.pause();
+  resetSetup();
+  S.tap={x:px, y:py, time:video.currentTime};
+  S.drag={x:px, y:py, r:0, px, py};
+  renderSetup();
+}
+// Released after dragging: snap to the rim and ask you to confirm.
+function circleDrawn(c){
+  const data=grabFrame();
+  S.drawn={x:c.x, y:c.y, r:c.r}; S.fromTap=false;
+  S.snap=snapCircle(data,S.drawn);
+  S.cur=S.snap ? {x:S.snap.x, y:S.snap.y, r:S.snap.r} : {...S.drawn};
+  S.setup='confirm'; renderSetup();
+}
+// Released without dragging (a plain tap): find the plate from its colour, then snap.
+function tapAuto(px,py){
   const data=grabFrame();
   S.color=sampleColor(data,px,py);
-  S.tap={x:px, y:py, time:video.currentTime};
-  calibrate(data);
-}
-function calibrate(data){
-  S.maskCache=null;
-  if(!S.tap){ drawStage(); return; }
-  data = data || grabFrame();
-  const r=detectPlate(data,S.pw,S.ph,{color:S.color,tol:S.tol,R:null,target:S.tap,maxDist:0.15*Math.max(S.pw,S.ph)});
-  const info=$('#calibInfo');
-  if(!r || r.rIns<6){
-    S.calib=null; S.R=null; $('#trackBtn').disabled=true;
-    info.innerHTML=`<div class="alert">Couldn't find a plate where you tapped. Tap on the <b>coloured part</b> of the plate, or raise the colour tolerance.</div>`;
-    drawStage(); return;
-  }
+  const r=detectPlate(data,S.pw,S.ph,{color:S.color,tol:S.tol,R:null,target:{x:px,y:py},maxDist:0.15*Math.max(S.pw,S.ph)});
+  if(!r || r.rIns<6){ S.setup='draw'; renderSetup(`<div class="alert">Couldn't find the plate from a tap. <b>Press on the centre of the plate and drag out to its outer edge</b> instead.</div>`); return; }
   let R=r.rIns+0.5;
   if(r.kasa && r.kasa.rms<0.06*r.kasa.r && r.kasa.r>=r.rIns*0.95 && r.kasa.r<=r.rIns*1.25) R=r.kasa.r;
-  S.R=R; S.calib={x:r.x,y:r.y,R,touches:r.touches};
-  $('#trackBtn').disabled=false;
-  const cmPerPx=(S.plateCm/2)/R*S.scale;
-  let html=`<div class="ok">Plate found ✓ — ${S.plateCm} cm = ${(2*R/S.scale).toFixed(0)} video pixels (1 px ≈ ${cmPerPx.toFixed(2)} cm). `+
-           `Check that the <b>green area covers the plate</b> and the circle sits on its rim, then press <b>Track bar path</b>.</div>`;
-  if(r.touches || r.rIns<0.8*R) html+=`<div class="warn">The plate looks cut off or partly hidden on this frame. For accurate sizing, tap on a frame where the <b>whole plate</b> is visible (bar on the floor is ideal).</div>`;
-  info.innerHTML=html;
+  S.drawn={x:r.x, y:r.y, r:R}; S.fromTap=true;
+  S.snap=snapCircle(data,S.drawn);
+  S.cur=S.snap ? {x:S.snap.x, y:S.snap.y, r:S.snap.r} : {...S.drawn};
+  S.setup='confirm'; renderSetup();
+}
+// Lock in a circle: learn the plate's colours and check them.
+async function useCircle(c){
+  if(S.tap && Math.abs(video.currentTime-S.tap.time)>1e-3) await seekTo(S.tap.time);
+  const data=grabFrame();
+  S.calib={x:c.x, y:c.y, R:c.r}; S.R=c.r; S.cur={...c};
+  S.tap={x:c.x, y:c.y, time:S.tap.time};
+  S.model=learnPlate(data,S.pw,S.ph,c.x,c.y,c.r);
+  S.lut=buildLut(S.model, tolToThr(S.tol)); S.modelId++;
+  S.setup='ready';
+  checkQuality(data);
+  renderSetup();
+}
+// How well do the learned colours cover the plate, and how much do they spill onto the background?
+function checkQuality(data){
+  const c=S.calib, W=S.pw, H=S.ph, m=cleanMask(lutMask(data,W,0,0,W,H,S.lut),W,H);
+  let inN=0, inM=0, rgN=0, rgM=0;
+  const x0=Math.max(0,Math.floor(c.x-1.6*c.R)), x1=Math.min(W-1,Math.ceil(c.x+1.6*c.R)), y0=Math.max(0,Math.floor(c.y-1.6*c.R)), y1=Math.min(H-1,Math.ceil(c.y+1.6*c.R));
+  for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){ const d=Math.hypot(x-c.x,y-c.y), v=m[y*W+x];
+    if(d<0.9*c.R){ inN++; inM+=v; } else if(d>1.15*c.R && d<1.6*c.R){ rgN++; rgM+=v; } }
+  const det=detectPlate(data,W,H,{lut:S.lut,R:c.R,target:{x:c.x,y:c.y},maxDist:0.5*c.R});
+  S.quality={cover:inN?inM/inN:0, spill:rgN?rgM/rgN:0, found: !!det && Math.hypot(det.x-c.x,det.y-c.y)<0.25*c.R,
+    cut: c.x-c.R<0 || c.y-c.R<0 || c.x+c.R>W || c.y+c.R>H};
+}
+function nudgeCircle(dir){
+  const c = S.setup==='ready' ? {x:S.calib.x, y:S.calib.y, r:S.calib.R} : S.cur; if(!c) return;
+  c.r=Math.max(4, c.r + dir*Math.max(0.5, 0.015*c.r));
+  if(S.setup==='ready') useCircle(c); else { S.cur=c; renderSetup(); }
+}
+
+// The message + buttons under the video for the current setup step.
+function renderSetup(extra){
+  const show=(id,on)=>{ $(id).hidden=!on; };
+  let html='';
+  if(S.drag){
+    html=`Circle size: <b>${(2*S.drag.r/S.scale).toFixed(0)} px</b> across. Let go when the circle sits on the plate's <b>outer edge</b>.`;
+  } else if(S.setup==='draw'){
+    html=`<b>Step 2:</b> find a frame <b>before the lift</b> where the whole plate is visible. Then <b>press on the centre of the plate nearest the camera and drag out to its outer edge</b>.`;
+  } else if(S.setup==='confirm'){
+    const sameish = S.snap && Math.hypot(S.snap.x-S.drawn.x,S.snap.y-S.drawn.y)<1.5 && Math.abs(S.snap.r-S.drawn.r)<1.5;
+    html = S.snap
+      ? `<b>Snapped to the plate's rim ✓</b> (yellow)${sameish?'':'; your circle is dashed'}. Check the yellow circle sits on the <b>outer edge</b> of the plate.`
+      : `<b>No clean rim found near your circle</b>, so it is used as you drew it. Fine-tune it with − / +, or drag again.`;
+    if(S.fromTap) html+=`<div class="muted small" style="margin-top:4px">Found from your tap. If it only circles part of the plate (e.g. a coloured centre), <b>drag from the centre to the outer edge</b> instead.</div>`;
+    show('#useMine', !!S.snap && !sameish);
+  } else if(S.setup==='ready'){
+    const q=S.quality||{}, R=S.calib.R, cmPerPx=(S.plateCm/2)/R*S.scale;
+    html=`<b>Plate locked ✓</b> ${S.plateCm} cm = ${(2*R/S.scale).toFixed(0)} video px (1 px ≈ ${cmPerPx.toFixed(2)} cm). `+
+         `<span class="muted">Green = the plate's colours. The plate should be fully green; green elsewhere is OK, because the tracker also uses the plate's size and position.</span>`;
+    if(q.cut) html+=`<div class="warn">The plate is cut off by the edge of the video on this frame. Pick a frame where the <b>whole plate</b> is visible for accurate sizing.</div>`;
+    if(!q.found) html+=`<div class="warn">The plate's colours don't stand out well from the background here. Try a different frame, or adjust the colour tolerance.</div>`;
+    else if(q.cover<0.55) html+=`<div class="warn">Green misses much of the plate. Raise the <b>colour tolerance</b>.</div>`;
+    else if(q.spill>0.25) html+=`<div class="warn">Green spills onto the background around the plate. Lower the <b>colour tolerance</b>.</div>`;
+  }
+  if(extra) html+=extra;
+  $('#setupMsg').innerHTML=html;
+  const confirm = !S.drag && S.setup==='confirm', ready = !S.drag && S.setup==='ready';
+  show('#useSnap', confirm);
+  if(!confirm) show('#useMine', false);
+  show('#nudge', confirm || (ready && !S.busy));
+  show('#trackBtn', ready);
+  $('#trackBtn').disabled = !ready || S.busy;
   drawStage();
 }
 
@@ -624,10 +808,10 @@ function setMode(m){
   $('#setupPanel').hidden = m!=='setup';
   $('#reviewPanel').hidden = m!=='review';
   stage.classList.toggle('tappable', m==='setup');
-  $('#hint').innerHTML = m==='setup'
-    ? `<b>Step 2:</b> Use the slider to find a frame <b>before the first rep</b> where the whole plate is visible, then <b>tap the coloured part of the plate</b>. Tracking starts from that frame.`
-    : `<b>Done.</b> Press ▶ to watch the path being drawn. Your numbers are below.`;
-  drawStage();
+  $('#hint').hidden = m!=='review';
+  $('#hint').innerHTML = `<b>Done.</b> Press ▶ to watch the path being drawn. Your numbers are below.`;
+  if(m==='setup') renderSetup();
+  layoutStage();
 }
 
 /* ----------------------------- tracking ---------------------------- */
@@ -636,7 +820,7 @@ function setMode(m){
 function makeTracker(){
   const T={t:[],x:[],y:[],flag:[],kr:[]};
   let last=null, prev=null, lastT=0, prevT=0, lostSince=null, first=true;
-  const opts={color:S.color, tol:S.tol, R:S.R};
+  const opts={lut:S.lut, color:S.color, tol:S.tol, R:S.R};
   function step(t,data){
     const lostLong = lostSince!=null && t-lostSince>0.3;
     let o;
@@ -704,8 +888,8 @@ async function trackBySeeking(tr,t0){
   }
 }
 async function runTracking(){
-  if(!S.R) return;
-  S.busy=true; S.cancel=false; video.pause();
+  if(!S.R || !S.lut || S.setup!=='ready') return;
+  S.busy=true; S.cancel=false; video.pause(); $('#nudge').hidden=true;
   $('#trackBtn').disabled=true; $('#cancelBtn').hidden=false; $('#progBar').hidden=false;
   S.result=null; S.sel=null;
   const t0=S.tap.time, tr=makeTracker(), T=tr.T;
@@ -716,6 +900,7 @@ async function runTracking(){
   video.playbackRate=+$('#rate').value;
   S.busy=false;
   $('#cancelBtn').hidden=true; $('#progBar').hidden=true; $('#trackBtn').disabled=false; $('#progLbl').textContent='';
+  renderSetup();
   if(T.t.length<5) return;
   // real frame rate of the clip (used for the frame-step buttons)
   const diffs=[]; for(let i=1;i<T.t.length;i++) diffs.push(T.t[i]-T.t[i-1]);
@@ -739,9 +924,9 @@ function buildResult(partial){
     if(last>=0 && i-last>1 && t[i]-t[last]<=0.35) for(let k=last+1;k<i;k++){ const f=(t[k]-t[last])/(t[i]-t[last]);
       x[k]=x[last]+(x[i]-x[last])*f; y[k]=y[last]+(y[i]-y[last])*f; flag[k]='interp'; }
     last=i; }
-  // pixel scale: refine plate radius from all frames where the full plate was visible
-  const krs=T.kr.filter(v=>v!=null); let R=S.R;
-  if(krs.length>=5){ const m=median(krs); if(m>0.85*S.R && m<1.15*S.R) R=m; }
+  // pixel scale: the plate circle you confirmed in setup (re-estimating it from tracked frames
+  // was biased by motion blur, which makes the plate look bigger)
+  const R=S.R;
   const cmPx=(S.plateCm/2)/R;
   // light Gaussian smoothing over time (sigma 25 ms: removes jitter but keeps fast catches/drives sharp)
   const sig=0.025, span=2.5*sig;
@@ -1030,9 +1215,13 @@ function setLift(lift,start){
 }
 
 /* ------------------------------ drawing ---------------------------- */
+// Size the video so the video, the play/scrub bar and the setup buttons all fit on one screen (phones included).
 function layoutStage(){
   if(!S.vw) return;
-  const wrap=$('#stageWrap'), maxW=wrap.clientWidth, maxH=Math.min(window.innerHeight*0.68, 760);
+  const vh=(window.visualViewport ? window.visualViewport.height : window.innerHeight);
+  const ctrl=$('#controls').offsetHeight || 46;
+  const below = S.mode==='setup' ? 132 : 56;           // room for the setup bar / review options
+  const wrap=$('#stageWrap'), maxW=wrap.clientWidth, maxH=Math.max(220, Math.min(vh-ctrl-below-28, 900));
   let w=maxW, h=w*S.vh/S.vw; if(h>maxH){ h=maxH; w=h*S.vw/S.vh; }
   stage.style.width=w+'px'; stage.style.height=h+'px';
   const dpr=Math.min(window.devicePixelRatio||1, 2);
@@ -1048,10 +1237,10 @@ function drawStage(){
   if(S.mode==='review' && !$('#results').hidden) drawVelChart();
 }
 function maskOverlay(){
-  const key=video.currentTime.toFixed(4)+'|'+S.tol+'|'+(S.color&&S.color.h);
+  const key=video.currentTime.toFixed(4)+'|'+S.tol+'|'+S.modelId;
   if(S.maskCache && S.maskCache.key===key) return S.maskCache.cv;
   const data=grabFrame();
-  const m=cleanMask(computeMask(data,S.pw,0,0,S.pw,S.ph,S.color,S.tol),S.pw,S.ph);
+  const m=cleanMask(lutMask(data,S.pw,0,0,S.pw,S.ph,S.lut),S.pw,S.ph);
   const cv=document.createElement('canvas'); cv.width=S.pw; cv.height=S.ph;
   const c=cv.getContext('2d'), img=c.createImageData(S.pw,S.ph);
   for(let i=0;i<m.length;i++) if(m[i]){ const j=i*4; img.data[j]=40; img.data[j+1]=255; img.data[j+2]=140; img.data[j+3]=120; }
@@ -1062,14 +1251,7 @@ function paint(ctx,W,H,now,opt){
   ctx.save();
   ctx.drawImage(video,0,0,W,H);
   const k=W/S.pw, lw=Math.max(2, W/300);
-  if(opt.setup && S.color){
-    ctx.drawImage(maskOverlay(),0,0,W,H);
-    if(S.calib && Math.abs(now-S.tap.time)<0.5/S.fps){
-      ctx.lineWidth=lw; ctx.strokeStyle='#ffd23f'; ctx.setLineDash([lw*3,lw*2]);
-      ctx.beginPath(); ctx.arc(S.calib.x*k, S.calib.y*k, S.calib.R*k, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
-      cross(ctx, S.calib.x*k, S.calib.y*k, lw*5, lw);
-    }
-  }
+  if(opt.setup) drawSetupOverlay(ctx,W,H,now,k,lw);
   const r=S.result;
   if(r && !opt.setup){
     ctx.lineJoin='round'; ctx.lineCap='round';
@@ -1123,6 +1305,44 @@ function activeRep(now, progressive){
   if(S.sel!=null) return S.sel;
   if(!progressive) return r.reps.length-1;
   let a=null; r.reps.forEach((rep,i)=>{ if(r.t[rep.s]<=now+1e-4) a=i; }); return a;
+}
+// Setup overlay: green = learned plate colours; white = circle being drawn; dashed = your circle; yellow = the one used.
+function drawSetupOverlay(ctx,W,H,now,k,lw){
+  const atTap = S.tap && Math.abs(now-S.tap.time)<0.5/(S.fps||30);
+  if(S.lut && S.setup==='ready' && !S.drag) ctx.drawImage(maskOverlay(),0,0,W,H);
+  if(!atTap) return;
+  const circ=(c,col,dash)=>{ ctx.save(); ctx.lineWidth=lw; ctx.strokeStyle=col; if(dash) ctx.setLineDash([lw*3,lw*2]);
+    ctx.shadowColor='rgba(0,0,0,.9)'; ctx.shadowBlur=lw*1.5; ctx.beginPath(); ctx.arc(c.x*k,c.y*k,Math.max(1,c.r*k),0,Math.PI*2); ctx.stroke(); ctx.restore(); };
+  if(S.drag){ circ(S.drag,'#ffffff'); cross(ctx,S.drag.x*k,S.drag.y*k,lw*4,lw); drawMagnifier(ctx,W,H,k,lw); return; }
+  if(S.setup==='confirm' && S.cur){
+    if(S.snap && S.drawn) circ(S.drawn,'rgba(255,255,255,.9)',true);
+    circ(S.cur,'#ffd23f'); cross(ctx,S.cur.x*k,S.cur.y*k,lw*4,lw);
+  } else if(S.setup==='ready' && S.calib){
+    circ({x:S.calib.x,y:S.calib.y,r:S.calib.R},'#ffd23f'); cross(ctx,S.calib.x*k,S.calib.y*k,lw*4,lw);
+  }
+}
+// Zoomed view of the area under your finger while drawing the circle (your finger hides the rim on a phone).
+function drawMagnifier(ctx,W,H,k,lw){
+  const d=S.drag, Z=3, L=Math.round(Math.min(W,H)*0.42), rad=L/2, pad=lw*3;
+  const lx = d.px*k < W/2 ? W-rad-pad : rad+pad;
+  const ly = d.py*k < H*0.4 ? H-rad-pad : rad+pad;
+  const span=L/(k*Z), vs=S.vw/S.pw;                 // processing px shown across the lens
+  // source rectangle in video px, clamped to the frame (some browsers draw nothing for out-of-range sources)
+  let sx=(d.px-span/2)*vs, sy=(d.py-span/2)*vs, sw=span*vs, sh=span*vs, dx=lx-rad, dy=ly-rad, dw=L, dh=L;
+  const f=L/sw;
+  if(sx<0){ dx-=sx*f; dw+=sx*f; sw+=sx; sx=0; } if(sy<0){ dy-=sy*f; dh+=sy*f; sh+=sy; sy=0; }
+  if(sx+sw>S.vw){ const o=sx+sw-S.vw; sw-=o; dw-=o*f; } if(sy+sh>S.vh){ const o=sy+sh-S.vh; sh-=o; dh-=o*f; }
+  ctx.save();
+  ctx.beginPath(); ctx.arc(lx,ly,rad,0,Math.PI*2); ctx.closePath();
+  ctx.fillStyle='#000'; ctx.fill(); ctx.clip();
+  if(sw>1 && sh>1) ctx.drawImage(video,sx,sy,sw,sh,dx,dy,dw,dh);
+  const m=k*Z, cx=lx+(d.x-d.px)*m, cy=ly+(d.y-d.py)*m;
+  ctx.lineWidth=lw; ctx.strokeStyle='#ffffff'; ctx.shadowColor='rgba(0,0,0,.9)'; ctx.shadowBlur=lw*1.5;
+  ctx.beginPath(); ctx.arc(cx,cy,Math.max(1,d.r*m),0,Math.PI*2); ctx.stroke();
+  ctx.shadowBlur=0; ctx.strokeStyle='#ffd23f'; ctx.lineWidth=Math.max(1,lw*0.6);
+  ctx.beginPath(); ctx.moveTo(lx-rad*0.18,ly); ctx.lineTo(lx+rad*0.18,ly); ctx.moveTo(lx,ly-rad*0.18); ctx.lineTo(lx,ly+rad*0.18); ctx.stroke();
+  ctx.restore();
+  ctx.save(); ctx.lineWidth=lw; ctx.strokeStyle='#ffd23f'; ctx.beginPath(); ctx.arc(lx,ly,rad,0,Math.PI*2); ctx.stroke(); ctx.restore();
 }
 function cross(ctx,x,y,s,lw){ ctx.strokeStyle='#ffd23f'; ctx.lineWidth=lw; ctx.beginPath(); ctx.moveTo(x-s,y); ctx.lineTo(x+s,y); ctx.moveTo(x,y-s); ctx.lineTo(x,y+s); ctx.stroke(); }
 function marker(ctx,x,y,label,lw){
@@ -1385,17 +1605,42 @@ $('#scrub').addEventListener('input', e=>{ if(S.busy) return; video.pause(); vid
 $('#rate').onchange=e=>{ video.playbackRate=+e.target.value; };
 $('#optProg').onchange=drawStage; $('#optGuides').onchange=drawStage;
 
-stage.addEventListener('click', e=>{
-  if(S.mode!=='setup' || S.busy || !S.pw) return;
-  const rc=stage.getBoundingClientRect();
-  onTap((e.clientX-rc.left)/rc.width*S.pw, (e.clientY-rc.top)/rc.height*S.ph);
+// Setup: press on the plate's centre and drag out to its edge (mouse or finger). A plain tap still works.
+const toProc=e=>{ const rc=stage.getBoundingClientRect(); return {x:(e.clientX-rc.left)/rc.width*S.pw, y:(e.clientY-rc.top)/rc.height*S.ph}; };
+let dragRaf=0, dragStart=null;
+stage.addEventListener('pointerdown', e=>{
+  if(S.mode!=='setup' || S.busy || !S.pw || e.button>0) return;
+  e.preventDefault();
+  try{ stage.setPointerCapture(e.pointerId); }catch(_){}
+  const p=toProc(e); dragStart={cx:e.clientX, cy:e.clientY, moved:false};
+  startCircle(p.x,p.y);
 });
-$('#tol').addEventListener('input', e=>{ S.tol=+e.target.value; $('#tolVal').textContent=S.tol; if(S.tap) calibrateAtTap(); });
-async function calibrateAtTap(){ if(Math.abs(video.currentTime-S.tap.time)>1e-3) await seekTo(S.tap.time); calibrate(); }
-$('#plateCm').addEventListener('change', e=>{ const v=+e.target.value; S.plateCm = v>=10 && v<=60 ? v : 45; e.target.value=S.plateCm; if(S.tap) calibrate(); });
+stage.addEventListener('pointermove', e=>{
+  if(!S.drag || !dragStart) return;
+  const p=toProc(e); S.drag.px=p.x; S.drag.py=p.y; S.drag.r=Math.hypot(p.x-S.drag.x, p.y-S.drag.y);
+  if(Math.hypot(e.clientX-dragStart.cx, e.clientY-dragStart.cy)>10) dragStart.moved=true;
+  if(!dragRaf) dragRaf=requestAnimationFrame(()=>{ dragRaf=0; if(S.drag) renderSetup(); });
+});
+function endDrag(e, cancelled){
+  if(!S.drag || !dragStart) return;
+  const d=S.drag, moved=dragStart.moved; S.drag=null; dragStart=null;
+  if(cancelled){ S.setup='draw'; renderSetup(); return; }
+  if(moved && d.r>=4) circleDrawn({x:d.x, y:d.y, r:d.r}); else tapAuto(d.x, d.y);
+}
+stage.addEventListener('pointerup', e=>endDrag(e,false));
+stage.addEventListener('pointercancel', e=>endDrag(e,true));
+$('#useSnap').onclick=()=>{ if(S.cur) useCircle(S.cur); };
+$('#useMine').onclick=()=>{ if(S.drawn) useCircle(S.drawn); };
+$('#rMinus').onclick=()=>nudgeCircle(-1);
+$('#rPlus').onclick=()=>nudgeCircle(1);
+$('#tol').addEventListener('input', e=>{ S.tol=+e.target.value; $('#tolVal').textContent=S.tol;
+  if(S.model){ S.lut=buildLut(S.model, tolToThr(S.tol)); S.modelId++; S.maskCache=null; recheckAtTap(); } });
+let recheckT; function recheckAtTap(){ clearTimeout(recheckT); recheckT=setTimeout(async()=>{
+  if(!S.calib || S.busy) return; if(Math.abs(video.currentTime-S.tap.time)>1e-3) await seekTo(S.tap.time); checkQuality(grabFrame()); renderSetup(); }, 150); }
+$('#plateCm').addEventListener('change', e=>{ const v=+e.target.value; S.plateCm = v>=10 && v<=60 ? v : 45; e.target.value=S.plateCm; if(S.mode==='setup') renderSetup(); });
 $('#trackBtn').onclick=runTracking;
 $('#cancelBtn').onclick=()=>{ S.cancel=true; };
-$('#retrackBtn').onclick=async()=>{ video.pause(); $('#results').hidden=true; S.result=null; S.sel=null; setMode('setup'); if(S.tap){ await seekTo(S.tap.time); calibrate(); } };
+$('#retrackBtn').onclick=async()=>{ video.pause(); $('#results').hidden=true; S.result=null; S.sel=null; setMode('setup'); if(S.tap){ await seekTo(S.tap.time); renderSetup(); } $('#workspace').scrollIntoView({block:'start'}); };
 $('#facingSeg').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return;
   S.facing=+b.dataset.f; document.querySelectorAll('#facingSeg button').forEach(x=>x.classList.toggle('on',x===b));
   computeMetrics(); renderResults(); drawStage(); drawCharts(); });
@@ -1421,7 +1666,9 @@ $('#critImg').onclick=exportPng;
 document.addEventListener('keydown', e=>{ if(e.key==='Escape') $('#critModal').hidden=true; });
 setLift(S.lift);
 $('#expReps').onclick=exportReps; $('#expFrames').onclick=exportFrames; $('#expPng').onclick=exportPng; $('#expVideo').onclick=exportVideo;
-let rzT; window.addEventListener('resize', ()=>{ clearTimeout(rzT); rzT=setTimeout(()=>{ layoutStage(); if(S.result && !$('#results').hidden) drawCharts(); }, 120); });
+let rzT; const onResize=()=>{ clearTimeout(rzT); rzT=setTimeout(()=>{ layoutStage(); if(S.result && !$('#results').hidden) drawCharts(); }, 120); };
+window.addEventListener('resize', onResize);
+if(window.visualViewport) visualViewport.addEventListener('resize', onResize);   // phone address bar showing/hiding
 </script>
 </body>
 </html>
