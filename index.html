@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bar Path Tracker</title>
+<meta name="theme-color" content="#0f1216">
+<style>
+  :root{
+    --bg:#0f1216; --card:#181c22; --card2:#20252d; --line:#2c323b;
+    --text:#e8eaed; --muted:#9aa3ad; --accent:#ffd23f; --accent-ink:#1a1500;
+    --bad:#ff6b6b; --good:#6be38f;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.2px}
+  header .tag{margin-left:auto;font-size:12px;color:var(--muted)}
+  .logo{width:26px;height:26px;border-radius:50%;background:var(--accent);position:relative;flex:none}
+  .logo::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#6b7078}
+  main{max-width:1100px;margin:0 auto;padding:14px 12px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+  h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+  h3{font-size:14px;margin:0 0 8px;color:var(--muted);font-weight:600}
+  .num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;
+    background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:800}
+  .muted{color:var(--muted)} .small{font-size:13px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);
+    background:var(--card2);color:var(--text);border-radius:10px;padding:9px 14px;font:inherit;font-weight:600;
+    cursor:pointer;user-select:none;-webkit-user-select:none;min-height:40px}
+  .btn:hover{border-color:#47505c}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .btn.big{padding:12px 20px;font-size:16px}
+  .btn.icon{width:42px;padding:0}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .alert{background:#3a1f22;border:1px solid #6b2a30;color:#ffd5d5;border-radius:10px;padding:10px 12px;margin-top:10px}
+  .warn{background:#3a321a;border:1px solid #6b5a22;color:#ffe9b0;border-radius:10px;padding:10px 12px;margin-top:10px}
+  .ok{background:#183026;border:1px solid #275a40;color:#c9f5d8;border-radius:10px;padding:10px 12px;margin-top:10px}
+  details{margin-top:10px} summary{cursor:pointer;color:var(--muted)}
+  details ul{margin:8px 0 0;padding-left:20px} details li{margin:3px 0}
+  .hint{background:var(--card2);border-left:3px solid var(--accent);padding:9px 12px;border-radius:8px;margin-bottom:10px}
+  #stageWrap{width:100%;display:flex;justify-content:center;background:#000;border-radius:10px;overflow:hidden}
+  #stage{display:block;touch-action:manipulation}
+  #stage.tappable{cursor:crosshair}
+  .controls{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .controls input[type=range]{flex:1;min-width:60px;accent-color:var(--accent)}
+  .time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;min-width:92px;text-align:right}
+  select,input[type=number]{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;
+    padding:7px 8px;font:inherit;min-height:38px}
+  input[type=number]{width:80px}
+  .settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:14px 0}
+  .settings label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted)}
+  .settings input[type=range]{accent-color:var(--accent)}
+  .progress{height:8px;background:var(--card2);border-radius:5px;overflow:hidden;margin-top:10px}
+  .progress>div{height:100%;width:0;background:var(--accent);transition:width .1s}
+  .tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px}
+  table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}
+  th,td{padding:8px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  th:first-child,td:first-child{text-align:left}
+  tbody tr{cursor:pointer} tbody tr:hover{background:var(--card2)} tbody tr.sel{background:#2a2a1c}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media (max-width:760px){.grid2{grid-template-columns:1fr}}
+  .grid2 .card{margin-bottom:0}
+  canvas.chart{display:block;width:100%}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{background:var(--card2);color:var(--muted);border:0;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;min-height:38px}
+  .seg button.on{background:var(--accent);color:var(--accent-ink)}
+  .gloss dt{font-weight:700;margin-top:8px} .gloss dd{margin:2px 0 0 0;color:var(--muted)}
+  #video{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+  .spacer{flex:1}
+  .chk{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;cursor:pointer}
+  .chk input{accent-color:var(--accent);width:18px;height:18px}
+  a{color:var(--accent)}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:12px;z-index:50}
+  .modal[hidden]{display:none}
+  .modal-box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(760px,100%);max-height:94vh;overflow:auto}
+  textarea{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;
+    font:13px/1.4 ui-monospace,Consolas,monospace;margin-top:5px;resize:vertical}
+  #critNotes{font:inherit}
+  .st-ok{color:var(--good)} .st-off{color:#ffcf5a} .st-na{color:var(--muted)}
+  #compareTable td:nth-child(n+2),#compareTable th:nth-child(n+2){text-align:left;white-space:normal}
+  #compareTable tbody tr{cursor:default}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"></div>
+  <h1>Bar Path Tracker</h1>
+  <span class="tag">Runs offline · your video never leaves this device</span>
+</header>
+
+<main>
+  <!-- STEP 1 -->
+  <section class="card" id="step1">
+    <h2><span class="num">1</span> Load your lift video</h2>
+    <div class="row">
+      <label class="btn primary big" for="file">Choose video</label>
+      <input type="file" id="file" accept="video/*,.mov,.mp4,.webm,.m4v" hidden>
+      <span class="muted small" id="fileInfo">Film from the side, camera still.</span>
+    </div>
+    <div id="loadError" class="alert" hidden></div>
+    <details>
+      <summary>Filming tips (these matter more than anything else)</summary>
+      <ul>
+        <li>Camera <b>dead side-on</b>, at about hip height, on a tripod or something steady.</li>
+        <li>Keep the <b>whole lift in frame</b>, including lockout.</li>
+        <li>Use a <b>coloured plate</b> that stands out from the background (e.g. a yellow or green bumper).</li>
+        <li>Film at <b>60 fps</b> if you can, to cut motion blur.</li>
+        <li>iPhone: Settings → Camera → Formats → <b>Most Compatible</b>, or open this page in Safari.</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- WORKSPACE -->
+  <section class="card" id="workspace" hidden>
+    <div class="hint" id="hint"></div>
+    <div id="stageWrap"><canvas id="stage"></canvas></div>
+    <div class="controls">
+      <button class="btn icon" id="playBtn" title="Play / pause">▶</button>
+      <button class="btn icon" id="backBtn" title="Previous frame">‹</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" step="1">
+      <button class="btn icon" id="fwdBtn" title="Next frame">›</button>
+      <span class="time" id="timeLbl">0.00 / 0.00 s</span>
+    </div>
+
+    <div id="setupPanel">
+      <div class="settings">
+        <label>Lift
+          <select id="lift"><option value="snatch">Snatch</option><option value="clean">Clean</option><option value="cj">Clean &amp; Jerk</option><option value="psnatch">Power Snatch</option><option value="pclean">Power Clean</option></select>
+          <span class="small">You can change it later without re-tracking.</span>
+        </label>
+        <label>Start position
+          <select id="start"><option value="floor">From the floor</option><option value="low">Low hang (at / just below knee)</option><option value="hang">Hang (above knee to mid-thigh)</option><option value="high">High hang (upper thigh / hip)</option></select>
+          <span class="small">For hang lifts, film from when you pick the bar up off the floor so heights can be measured.</span>
+        </label>
+        <label>Plate diameter (cm)
+          <input type="number" id="plateCm" value="45" min="10" max="60" step="0.5">
+          <span class="small">Standard bumper / 20 kg plate = 45 cm</span>
+        </label>
+        <label>Colour tolerance: <span id="tolVal">50</span>
+          <input type="range" id="tol" min="1" max="100" value="50">
+          <span class="small">Raise it if the green area misses parts of the plate; lower it if it spills onto the background.</span>
+        </label>
+      </div>
+      <div id="calibInfo"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary big" id="trackBtn" disabled>Track bar path</button>
+        <button class="btn" id="cancelBtn" hidden>Cancel</button>
+        <span class="muted small" id="progLbl"></span>
+      </div>
+      <div class="progress" id="progBar" hidden><div></div></div>
+    </div>
+
+    <div id="reviewPanel" hidden>
+      <div class="row" style="margin-top:12px">
+        <label class="chk"><input type="checkbox" id="optProg" checked> Draw path as video plays</label>
+        <label class="chk"><input type="checkbox" id="optGuides" checked> Show start line &amp; markers</label>
+        <label class="chk"><input type="checkbox" id="optRef" checked> Show elite reference path</label>
+        <span class="spacer"></span>
+        <label class="muted small">Speed
+          <select id="rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option></select>
+        </label>
+        <button class="btn" id="retrackBtn">Change settings / re-track</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="results" hidden>
+    <div class="card">
+      <h2><span class="num">3</span> Your reps</h2>
+      <div class="row" style="margin-bottom:8px">
+        <label class="muted small">Lift
+          <select id="lift2"><option value="snatch">Snatch</option><option value="clean">Clean</option><option value="cj">Clean &amp; Jerk</option><option value="psnatch">Power Snatch</option><option value="pclean">Power Clean</option></select></label>
+        <label class="muted small">Start
+          <select id="start2"><option value="floor">From the floor</option><option value="low">Low hang</option><option value="hang">Hang</option><option value="high">High hang</option></select></label>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <span class="muted small">Lifter faces:</span>
+        <div class="seg" id="facingSeg"><button data-f="-1">← Left</button><button data-f="1" class="on">Right →</button></div>
+        <span class="muted small">Tells the app which way is "forward" (towards your toes).</span>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label class="muted small">Your height (cm) <input type="number" id="heightCm" min="120" max="230" step="1" placeholder="optional"></label>
+        <label class="muted small">Weight on bar (kg) <input type="number" id="loadKg" min="0" max="500" step="0.5" placeholder="optional"></label>
+        <span class="muted small">Height lets the app compare your bar height with elite lifters'.</span>
+      </div>
+      <div id="summary"></div>
+      <div class="tablewrap" style="margin-top:10px"><table id="repTable"></table></div>
+      <p class="muted small" style="margin:8px 0 0">Tap a rep to highlight it on the video. Tap it again to show all reps.</p>
+      <details class="gloss">
+        <summary>What do these numbers mean?</summary>
+        <dl id="glossList"></dl>
+      </details>
+    </div>
+
+    <div class="card" id="compareCard" hidden>
+      <h2 id="compareTitle">Compared with elite lifters</h2>
+      <div class="tablewrap"><table id="compareTable"></table></div>
+      <p class="muted small" style="margin:10px 0 0">
+        <b>How to read this:</b> there is no single "ideal" bar path; elite lifters differ. These are approximate typical ranges
+        from published biomechanics studies of elite weightlifters, and the white dashed reference path is a typical
+        elite pattern built from those averages, not one athlete's tracked lift. Values marked ≈ are rough estimates, not taken
+        from a specific study.
+      </p>
+      <details><summary>Sources</summary><ul class="small">
+        <li><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6628121/" target="_blank" rel="noopener">A Biomechanical Comparison of Successful and Unsuccessful Snatch Attempts among Elite Male Weightlifters (Sports, 2019)</a></li>
+        <li><a href="https://mdpi.com/2075-4663/7/6/151/html" target="_blank" rel="noopener">Sports 7(6):151, snatch bar trajectory (MDPI)</a></li>
+        <li><a href="https://ojs.ub.uni-konstanz.de/cpa/article/view/1479/1319" target="_blank" rel="noopener">ISBS proceedings, jerk dip and drive</a></li>
+        <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3737845/" target="_blank" rel="noopener">Snatch bar height and drop data (PMC3737845)</a></li>
+      </ul></details>
+    </div>
+
+    <div class="card">
+      <h2>Get coaching feedback</h2>
+      <p class="muted small" style="margin:0 0 10px">Builds a ready-to-paste prompt with your numbers, the elite comparison and your bar path, for Claude to review. Nothing is sent anywhere by this app.</p>
+      <button class="btn primary big" id="critBtn">Critique my lift</button>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <h3 style="margin:0">Bar path, side view</h3>
+          <div class="seg" id="phaseSeg" hidden><button data-p="clean" class="on">Clean</button><button data-p="jerk">Jerk</button></div>
+          <label class="muted small">Horizontal zoom
+            <select id="zoom"><option value="0" selected>Auto (fit)</option><option value="1">1× (true scale)</option><option value="2">2×</option><option value="3">3×</option></select>
+          </label>
+        </div>
+        <canvas class="chart" id="pathChart"></canvas>
+      </div>
+      <div class="card">
+        <h3>Vertical bar speed (m/s) · above 0 = going up, shaded = reps</h3>
+        <canvas class="chart" id="velChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Export</h2>
+      <div class="row">
+        <button class="btn primary" id="expVideo">Video with path</button>
+        <button class="btn" id="expPng">Image (current frame)</button>
+        <button class="btn" id="expReps">Reps CSV</button>
+        <button class="btn" id="expFrames">Frame-by-frame CSV</button>
+      </div>
+      <p class="muted small" id="expMsg" style="margin:8px 0 0">The video export plays the clip once in real time while it records.</p>
+    </div>
+  </section>
+</main>
+
+<div id="critModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Critique prompt for Claude</h2><button class="btn icon" id="critClose" title="Close">✕</button></div>
+    <ol class="small muted" style="margin:8px 0;padding-left:18px">
+      <li>Add notes if you like, then press <b>Copy</b>.</li>
+      <li>Open a new chat at <b>claude.ai</b> and paste it.</li>
+      <li>For a better review, also attach the <b>image</b> (button below) or your video.</li>
+    </ol>
+    <label class="muted small" style="display:block">Notes for the coach (optional)
+      <textarea id="critNotes" rows="2" placeholder="e.g. felt slow off the floor, missed it forward, 85% of max"></textarea>
+    </label>
+    <textarea id="critText" rows="12" readonly></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" id="critCopy">Copy</button>
+      <button class="btn" id="critDl">Download .txt</button>
+      <button class="btn" id="critImg">Download image</button>
+      <a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
+      <span class="muted small" id="critMsg"></span>
+    </div>
+  </div>
+</div>
+
+<video id="video" muted playsinline webkit-playsinline preload="auto"></video>
+
+<script>
+'use strict';
+/* =====================================================================
+   Bar Path Tracker — classic computer vision, no AI, no network.
+   Pipeline per frame: HSV colour mask -> clean up -> pick plate blob ->
+   fill holes -> distance transform (hub centre) -> circle fit of known
+   radius when the plate is cut off by the frame edge.
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const video = $('#video');
+const stage = $('#stage'), sctx = stage.getContext('2d');
+const pc = document.createElement('canvas'), pctx = pc.getContext('2d', {willReadFrequently: true});
+const PROC_MAX = 640;                       // analysis resolution (longest side)
+const REP_COLORS = ['#ffd23f','#3fd0ff','#ff6fb0','#7dff7a','#ff9f43','#b28dff','#4dffd2','#ff5e5e'];
+const GREY = '#c3c8cf';
+
+const S = {
+  url:null, vw:0, vh:0, duration:0, pw:0, ph:0, scale:1,
+  mode:'none',            // 'setup' | 'review'
+  color:null, tap:null, calib:null, R:null,
+  tol:50, plateCm:45, fps:30, facing:1,
+  lift:'snatch', start:'floor', heightCm:null, loadKg:null, chartPhase:'clean',
+  track:null, result:null, sel:null,
+  busy:false, cancel:false, raf:0, maskCache:null,
+};
+
+/* ---------------------------- utilities ---------------------------- */
+const fmt = (v, d=1) => (v==null || !isFinite(v)) ? '–' : v.toFixed(d);
+const fmtS = (v, d=1) => (v==null || !isFinite(v)) ? '–' : (v>0?'+':'') + v.toFixed(d);
+function median(a){ const b=a.slice().sort((x,y)=>x-y), n=b.length; return n ? (n%2 ? b[(n-1)/2] : (b[n/2-1]+b[n/2])/2) : null; }
+function percentile(a,p){ const b=a.slice().sort((x,y)=>x-y); if(!b.length) return null; const i=Math.min(b.length-1, Math.max(0, Math.round(p*(b.length-1)))); return b[i]; }
+function download(blob, name){
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+function waitEvent(el, ev, ms){
+  return new Promise((res, rej) => {
+    let t; const ok=()=>{cleanup(); res();}, bad=()=>{cleanup(); rej(new Error('media error'));};
+    const cleanup=()=>{ clearTimeout(t); el.removeEventListener(ev, ok); el.removeEventListener('error', bad); };
+    el.addEventListener(ev, ok); el.addEventListener('error', bad);
+    if(ms) t=setTimeout(()=>{cleanup(); rej(new Error('timeout'));}, ms);
+  });
+}
+function seekTo(t){
+  return new Promise(res => {
+    let done=false; const fin=()=>{ if(done) return; done=true; video.removeEventListener('seeked', fin); clearTimeout(to); res(); };
+    video.addEventListener('seeked', fin);
+    const to=setTimeout(fin, 3000);
+    video.currentTime = Math.max(0, Math.min(t, S.duration ? S.duration-0.001 : t));
+  });
+}
+function rgbToHsv(r,g,b){
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), c=mx-mn; let h=0;
+  if(c){ if(mx===r) h=60*((g-b)/c); else if(mx===g) h=60*((b-r)/c+2); else h=60*((r-g)/c+4); if(h<0) h+=360; }
+  return {h, s: mx? c/mx : 0, v: mx/255};
+}
+
+/* ------------------------- image processing ------------------------ */
+// Binary mask of pixels close to the sampled plate colour (HSV).
+function computeMask(data, W, rx0, ry0, w, h, col, tol){
+  const m=new Uint8Array(w*h), k=tol/50, chroma=col.s>=0.22;
+  const hTol=8+16*k;
+  const sMin=Math.max(0.12, col.s*Math.max(0.1, 0.55-0.2*k));
+  const vMin=Math.max(0.08, col.v*Math.max(0.1, 0.45-0.2*k));
+  const vTol=0.06+0.12*k, sMax=col.s+0.08+0.1*k, ch=col.h;
+  for(let y=0;y<h;y++){
+    let i=((y+ry0)*W+rx0)*4, o=y*w;
+    for(let x=0;x<w;x++,i+=4,o++){
+      const r=data[i], g=data[i+1], b=data[i+2];
+      const mx = r>g ? (r>b?r:b) : (g>b?g:b), mn = r<g ? (r<b?r:b) : (g<b?g:b);
+      const c=mx-mn, v=mx/255, s=mx? c/mx : 0;
+      if(chroma){
+        if(c===0 || s<sMin || v<vMin) continue;
+        let hh; if(mx===r) hh=60*((g-b)/c); else if(mx===g) hh=60*((b-r)/c+2); else hh=60*((r-g)/c+4);
+        if(hh<0) hh+=360;
+        let d=hh>ch? hh-ch : ch-hh; if(d>180) d=360-d;
+        if(d<=hTol) m[o]=1;
+      } else if((v>col.v? v-col.v : col.v-v)<=vTol && s<=sMax) m[o]=1;
+    }
+  }
+  return m;
+}
+// Separable square erosion/dilation (frame edges don't erode).
+function morph(src,w,h,r,erode){
+  const tmp=new Uint8Array(w*h), out=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){ const o=y*w; let cnt=0; const lim=Math.min(r,w-1);
+    for(let x=0;x<=lim;x++) cnt+=src[o+x];
+    for(let x=0;x<w;x++){ const n=Math.min(x+r,w-1)-Math.max(x-r,0)+1;
+      tmp[o+x]= erode ? (cnt===n?1:0) : (cnt>0?1:0);
+      if(x+r+1<w) cnt+=src[o+x+r+1]; if(x-r>=0) cnt-=src[o+x-r]; } }
+  for(let x=0;x<w;x++){ let cnt=0; const lim=Math.min(r,h-1);
+    for(let y=0;y<=lim;y++) cnt+=tmp[y*w+x];
+    for(let y=0;y<h;y++){ const n=Math.min(y+r,h-1)-Math.max(y-r,0)+1;
+      out[y*w+x]= erode ? (cnt===n?1:0) : (cnt>0?1:0);
+      if(y+r+1<h) cnt+=tmp[(y+r+1)*w+x]; if(y-r>=0) cnt-=tmp[(y-r)*w+x]; } }
+  return out;
+}
+const cleanMask = (m,w,h) => morph(morph(morph(morph(m,w,h,1,true),w,h,1,false),w,h,2,false),w,h,2,true);
+
+// Connected components (4-neighbour).
+function labelBlobs(m,w,h,minArea){
+  const lab=new Int32Array(w*h), stack=new Int32Array(w*h), all=[]; let id=0;
+  for(let s0=0;s0<w*h;s0++){
+    if(!m[s0] || lab[s0]) continue;
+    id++; let sp=0; stack[sp++]=s0; lab[s0]=id;
+    let area=0,sx=0,sy=0,x0=w,x1=0,y0=h,y1=0;
+    while(sp){
+      const p=stack[--sp], y=(p/w)|0, x=p-y*w;
+      area++; sx+=x; sy+=y; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
+      if(x>0   && m[p-1] && !lab[p-1]){lab[p-1]=id; stack[sp++]=p-1;}
+      if(x<w-1 && m[p+1] && !lab[p+1]){lab[p+1]=id; stack[sp++]=p+1;}
+      if(y>0   && m[p-w] && !lab[p-w]){lab[p-w]=id; stack[sp++]=p-w;}
+      if(y<h-1 && m[p+w] && !lab[p+w]){lab[p+w]=id; stack[sp++]=p+w;}
+    }
+    all.push({id,area,cx:sx/area,cy:sy/area,x0,x1,y0,y1});
+  }
+  return {lab, all, blobs: all.filter(b=>b.area>=minArea)};
+}
+// 1-D squared Euclidean distance transform (Felzenszwalb & Huttenlocher).
+function edt1d(f,n,d,v,z){
+  let k=0; v[0]=0; z[0]=-1e30; z[1]=1e30;
+  for(let q=1;q<n;q++){
+    let s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);
+    while(s<=z[k]){ k--; s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]); }
+    k++; v[k]=q; z[k]=s; z[k+1]=1e30;
+  }
+  k=0; for(let q=0;q<n;q++){ while(z[k+1]<q) k++; const dq=q-v[k]; d[q]=dq*dq+f[v[k]]; }
+}
+function edt2d(f,w,h){
+  const INF=1e20, n=Math.max(w,h), g=new Float64Array(w*h);
+  const fin=new Float64Array(n), dout=new Float64Array(n), v=new Int32Array(n), z=new Float64Array(n+1);
+  for(let i=0;i<w*h;i++) g[i]=f[i]?INF:0;
+  for(let x=0;x<w;x++){ for(let y=0;y<h;y++) fin[y]=g[y*w+x]; edt1d(fin,h,dout,v,z); for(let y=0;y<h;y++) g[y*w+x]=dout[y]; }
+  for(let y=0;y<h;y++){ const o=y*w; for(let x=0;x<w;x++) fin[x]=g[o+x]; edt1d(fin,w,dout,v,z); for(let x=0;x<w;x++) g[o+x]=dout[x]; }
+  return g;
+}
+// Fill the blob, find the point furthest from its edges (= hub centre), collect edge pixels.
+function analyzeBlob(lab,w,b){
+  const pad=1, ox=b.x0-pad, oy=b.y0-pad, bw=b.x1-b.x0+1+2*pad, bh=b.y1-b.y0+1+2*pad, N=bw*bh;
+  const f=new Uint8Array(N);
+  for(let y=b.y0;y<=b.y1;y++){ const ro=y*w, fo=(y-oy)*bw-ox; for(let x=b.x0;x<=b.x1;x++) if(lab[ro+x]===b.id) f[fo+x]=1; }
+  // fill holes (the metal hub, logos, text)
+  const seen=new Uint8Array(N), st=new Int32Array(N); let sp=0;
+  const push=p=>{ if(!f[p] && !seen[p]){ seen[p]=1; st[sp++]=p; } };
+  for(let x=0;x<bw;x++){ push(x); push((bh-1)*bw+x); }
+  for(let y=0;y<bh;y++){ push(y*bw); push(y*bw+bw-1); }
+  while(sp){ const p=st[--sp], y=(p/bw)|0, x=p-y*bw;
+    if(x>0)push(p-1); if(x<bw-1)push(p+1); if(y>0)push(p-bw); if(y<bh-1)push(p+bw); }
+  for(let i=0;i<N;i++) if(!f[i] && !seen[i]) f[i]=1;
+  const d2=edt2d(f,bw,bh);
+  let mi=0, md=0; for(let i=0;i<N;i++) if(d2[i]>md){ md=d2[i]; mi=i; }
+  const r=Math.sqrt(md), my=(mi/bw)|0, mx=mi-my*bw;
+  // sub-pixel centre: weighted centroid of the distance-transform peak
+  const lo=Math.max(0,r-1); let sw=0, ax=0, ay=0;
+  for(let y=Math.max(0,my-3); y<=Math.min(bh-1,my+3); y++) for(let x=Math.max(0,mx-3); x<=Math.min(bw-1,mx+3); x++){
+    const d=Math.sqrt(d2[y*bw+x]); if(d>lo){ const wt=d-lo; sw+=wt; ax+=wt*x; ay+=wt*y; } }
+  const cx=(sw? ax/sw : mx)+ox, cy=(sw? ay/sw : my)+oy;
+  const bx=[], by=[];
+  for(let y=1;y<bh-1;y++) for(let x=1;x<bw-1;x++){ const p=y*bw+x;
+    if(f[p] && (!f[p-1] || !f[p+1] || !f[p-bw] || !f[p+bw])){ bx.push(x+ox); by.push(y+oy); } }
+  return {cx, cy, r, bx, by};
+}
+// Algebraic circle fit (free radius), trimmed once for robustness.
+function kasa(px,py,use){
+  let n=0, mxx=0, myy=0;
+  for(let i=0;i<px.length;i++) if(!use||use[i]){ n++; mxx+=px[i]; myy+=py[i]; }
+  if(n<6) return null; mxx/=n; myy/=n;
+  let Suu=0,Svv=0,Suv=0,Suuu=0,Svvv=0,Suvv=0,Svuu=0;
+  for(let i=0;i<px.length;i++) if(!use||use[i]){ const u=px[i]-mxx, v=py[i]-myy;
+    Suu+=u*u; Svv+=v*v; Suv+=u*v; Suuu+=u*u*u; Svvv+=v*v*v; Suvv+=u*v*v; Svuu+=v*u*u; }
+  const det=Suu*Svv-Suv*Suv; if(Math.abs(det)<1e-9) return null;
+  const A=0.5*(Suuu+Suvv), B=0.5*(Svvv+Svuu);
+  const uc=(A*Svv-B*Suv)/det, vc=(B*Suu-A*Suv)/det;
+  const r=Math.sqrt(uc*uc+vc*vc+(Suu+Svv)/n);
+  return {x:uc+mxx, y:vc+myy, r};
+}
+function robustKasa(px,py){
+  let k=kasa(px,py); if(!k) return null;
+  const use=new Uint8Array(px.length), thr=Math.max(1.5, 0.05*k.r); let cnt=0;
+  for(let i=0;i<px.length;i++){ const e=Math.abs(Math.hypot(px[i]-k.x,py[i]-k.y)-k.r); if(e<thr){use[i]=1;cnt++;} }
+  const k2=kasa(px,py,use); if(!k2) return null;
+  let ss=0,c=0; for(let i=0;i<px.length;i++) if(use[i]){ const e=Math.hypot(px[i]-k2.x,py[i]-k2.y)-k2.r; ss+=e*e; c++; }
+  k2.rms=Math.sqrt(ss/c); k2.inlier=cnt/px.length; return k2;
+}
+// Circle of KNOWN radius fitted to the visible edge (Gauss-Newton, trimmed).
+// This is what recovers the centre when the plate is cut off by the frame edge.
+function fitCircleR(px,py,R,cx,cy){
+  const n=px.length; if(n<10) return null;
+  const use=new Uint8Array(n).fill(1); let cnt=n;
+  for(let pass=0;pass<3;pass++){
+    for(let it=0;it<15;it++){
+      let a=1e-6,b=0,c=1e-6,gx=0,gy=0;
+      for(let i=0;i<n;i++) if(use[i]){ const dx=cx-px[i], dy=cy-py[i], d=Math.hypot(dx,dy)||1e-6, r=d-R, jx=dx/d, jy=dy/d;
+        a+=jx*jx; b+=jx*jy; c+=jy*jy; gx+=jx*r; gy+=jy*r; }
+      const det=a*c-b*b; if(Math.abs(det)<1e-9) break;
+      const sx=(c*gx-b*gy)/det, sy=(a*gy-b*gx)/det;
+      cx-=sx; cy-=sy; if(sx*sx+sy*sy<1e-6) break;
+    }
+    const thr=Math.max(1.5, 0.06*R)*(pass===0?2:1); cnt=0;
+    for(let i=0;i<n;i++){ const e=Math.abs(Math.hypot(px[i]-cx,py[i]-cy)-R); use[i]=e<thr?1:0; cnt+=use[i]; }
+    if(cnt<8) return null;
+  }
+  let ss=0; for(let i=0;i<n;i++) if(use[i]){ const e=Math.hypot(px[i]-cx,py[i]-cy)-R; ss+=e*e; }
+  return {x:cx, y:cy, rms:Math.sqrt(ss/cnt), inlier:cnt/n};
+}
+
+/* Detect the plate in one frame.
+   o = {color, tol, R (px, or null while calibrating), roiCenter, target, maxDist} */
+function detectPlate(data,W,H,o){
+  let rx0=0, ry0=0, rx1=W, ry1=H;
+  if(o.roiCenter && o.R){ const m=Math.max(40, 3*o.R);
+    rx0=Math.max(0,Math.floor(o.roiCenter.x-m)); ry0=Math.max(0,Math.floor(o.roiCenter.y-m));
+    rx1=Math.min(W,Math.ceil(o.roiCenter.x+m)); ry1=Math.min(H,Math.ceil(o.roiCenter.y+m));
+    if(rx1-rx0<8 || ry1-ry0<8){ rx0=0; ry0=0; rx1=W; ry1=H; } }
+  const w=rx1-rx0, h=ry1-ry0;
+  const m=cleanMask(computeMask(data,W,rx0,ry0,w,h,o.color,o.tol),w,h);
+  const minA=o.R ? Math.max(20, 0.12*Math.PI*o.R*o.R) : 20;
+  const {lab, all, blobs}=labelBlobs(m,w,h,minA);
+  if(!blobs.length) return null;
+  let best=null;
+  if(o.target){
+    const tx=Math.round(o.target.x-rx0), ty=Math.round(o.target.y-ry0);
+    if(tx>=0 && ty>=0 && tx<w && ty<h){ const id=lab[ty*w+tx]; if(id && all[id-1].area>=minA) best=all[id-1]; }
+    if(!best){ let bd=Infinity;
+      for(const b of blobs){ const d=Math.hypot(b.cx-(o.target.x-rx0), b.cy-(o.target.y-ry0)); if(d<bd){ bd=d; best=b; } }
+      if(o.maxDist && bd>o.maxDist) return null; }
+  } else best=blobs.reduce((a,b)=>b.area>a.area?b:a);
+
+  const a=analyzeBlob(lab,w,best);
+  const cx=a.cx+rx0, cy=a.cy+ry0;
+  const touches = best.x0+rx0<=1 || best.y0+ry0<=1 || best.x1+rx0>=W-2 || best.y1+ry0>=H-2;
+  // edge points in frame coords, excluding points lying on the frame border (they are not plate edge)
+  const bx=[], by=[]; const step=Math.max(1, Math.floor(a.bx.length/500));
+  for(let i=0;i<a.bx.length;i+=step){ const X=a.bx[i]+rx0, Y=a.by[i]+ry0;
+    if(X<=1 || Y<=1 || X>=W-2 || Y>=H-2) continue; bx.push(X+0.5); by.push(Y+0.5); }
+  const res={x:cx+0.5, y:cy+0.5, rIns:a.r, touches, flag:'ok', kr:null, kasa:null};
+  if(!o.R){ res.kasa=robustKasa(bx,by); return res; }
+  const R=o.R;
+  const full = !touches && a.r>=0.85*R;
+  const fit = fitCircleR(bx,by,R,res.x,res.y);
+  if(full){
+    if(fit && fit.rms<0.08*R && Math.hypot(fit.x-res.x,fit.y-res.y)<0.3*R){ res.x=fit.x; res.y=fit.y; }
+    const k=robustKasa(bx,by); if(k && k.rms<0.06*k.r && k.inlier>0.6) res.kr=k.r;
+  } else {
+    if(fit && fit.rms<0.1*R && fit.inlier>0.4 && Math.hypot(fit.x-res.x,fit.y-res.y)<1.2*R){ res.x=fit.x; res.y=fit.y; res.flag='fit'; }
+    else if(a.r>=0.5*R) res.flag='weak';
+    else return null;
+  }
+  return res;
+}
+
+/* ------------------------------ video ------------------------------ */
+async function ensureDuration(){
+  if(isFinite(video.duration) && video.duration>0) return;
+  // Some recordings (e.g. browser-made WebM) don't report a duration until you seek to the end.
+  await new Promise(res=>{
+    const to=setTimeout(done, 4000);
+    function done(){ clearTimeout(to); video.removeEventListener('durationchange', chk); res(); }
+    function chk(){ if(isFinite(video.duration)) done(); }
+    video.addEventListener('durationchange', chk);
+    video.currentTime=1e7;
+  });
+}
+function showLoadError(msg){ const e=$('#loadError'); e.innerHTML=msg; e.hidden=false; }
+const CODEC_MSG = `<b>This browser can't play this video.</b><br>
+  iPhone videos (.mov, HEVC) usually only play in <b>Safari</b>. Either open this page in Safari,
+  or on your iPhone go to <b>Settings → Camera → Formats → Most Compatible</b> and film again.`;
+
+async function loadFile(file){
+  $('#loadError').hidden=true;
+  video.pause(); cancelAnimationFrame(S.raf);
+  Object.assign(S,{color:null,tap:null,calib:null,R:null,track:null,result:null,sel:null,maskCache:null});
+  $('#results').hidden=true;
+  if(S.url) URL.revokeObjectURL(S.url);
+  S.url=URL.createObjectURL(file);
+  $('#fileInfo').textContent = file.name + ' · ' + (file.size/1048576).toFixed(1) + ' MB';
+  video.src=S.url; video.load();
+  try{ await waitEvent(video,'loadedmetadata',10000); }
+  catch(e){ showLoadError(CODEC_MSG); return; }
+  await ensureDuration();
+  if(!video.videoWidth || !isFinite(video.duration)){ showLoadError(CODEC_MSG); return; }
+  S.duration=video.duration; S.vw=video.videoWidth; S.vh=video.videoHeight;
+  S.scale=Math.min(1, PROC_MAX/Math.max(S.vw,S.vh));
+  S.pw=Math.round(S.vw*S.scale); S.ph=Math.round(S.vh*S.scale);
+  pc.width=S.pw; pc.height=S.ph;
+  await seekTo(0);
+  // sanity: can we actually read a frame?
+  try{ pctx.drawImage(video,0,0,S.pw,S.ph); pctx.getImageData(0,0,1,1); }
+  catch(e){ showLoadError('Could not read video frames in this browser. Try Chrome, Edge or Safari.'); return; }
+  $('#workspace').hidden=false;
+  setMode('setup');
+  layoutStage();
+  $('#workspace').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+/* ------------------------------ setup ------------------------------ */
+function grabFrame(){ pctx.drawImage(video,0,0,S.pw,S.ph); return pctx.getImageData(0,0,S.pw,S.ph).data; }
+
+function sampleColor(data, px, py){
+  const W=S.pw, H=S.ph, x0=Math.round(px), y0=Math.round(py);
+  const pick=(rad, filt)=>{ const out=[];
+    for(let y=Math.max(0,y0-rad); y<=Math.min(H-1,y0+rad); y++) for(let x=Math.max(0,x0-rad); x<=Math.min(W-1,x0+rad); x++){
+      const i=(y*W+x)*4, c=rgbToHsv(data[i],data[i+1],data[i+2]); if(!filt||filt(c)) out.push(c); }
+    return out; };
+  let px_=pick(3);
+  let medS=median(px_.map(c=>c.s));
+  // Tapped the grey hub? Look around for the coloured part of the plate.
+  if(medS<0.22){ const ring=pick(Math.round(Math.max(S.pw,S.ph)*0.04), c=>c.s>0.35 && c.v>0.25); if(ring.length>40){ px_=ring; medS=median(px_.map(c=>c.s)); } }
+  const h0=px_[Math.floor(px_.length/2)].h;
+  const dh=median(px_.map(c=>((c.h-h0+540)%360)-180));
+  return {h:(h0+dh+360)%360, s:medS, v:median(px_.map(c=>c.v))};
+}
+
+async function onTap(px,py){
+  if(S.busy) return;
+  const data=grabFrame();
+  S.color=sampleColor(data,px,py);
+  S.tap={x:px, y:py, time:video.currentTime};
+  calibrate(data);
+}
+function calibrate(data){
+  S.maskCache=null;
+  if(!S.tap){ drawStage(); return; }
+  data = data || grabFrame();
+  const r=detectPlate(data,S.pw,S.ph,{color:S.color,tol:S.tol,R:null,target:S.tap,maxDist:0.15*Math.max(S.pw,S.ph)});
+  const info=$('#calibInfo');
+  if(!r || r.rIns<6){
+    S.calib=null; S.R=null; $('#trackBtn').disabled=true;
+    info.innerHTML=`<div class="alert">Couldn't find a plate where you tapped. Tap on the <b>coloured part</b> of the plate, or raise the colour tolerance.</div>`;
+    drawStage(); return;
+  }
+  let R=r.rIns+0.5;
+  if(r.kasa && r.kasa.rms<0.06*r.kasa.r && r.kasa.r>=r.rIns*0.95 && r.kasa.r<=r.rIns*1.25) R=r.kasa.r;
+  S.R=R; S.calib={x:r.x,y:r.y,R,touches:r.touches};
+  $('#trackBtn').disabled=false;
+  const cmPerPx=(S.plateCm/2)/R*S.scale;
+  let html=`<div class="ok">Plate found ✓ — ${S.plateCm} cm = ${(2*R/S.scale).toFixed(0)} video pixels (1 px ≈ ${cmPerPx.toFixed(2)} cm). `+
+           `Check that the <b>green area covers the plate</b> and the circle sits on its rim, then press <b>Track bar path</b>.</div>`;
+  if(r.touches || r.rIns<0.8*R) html+=`<div class="warn">The plate looks cut off or partly hidden on this frame. For accurate sizing, tap on a frame where the <b>whole plate</b> is visible (bar on the floor is ideal).</div>`;
+  info.innerHTML=html;
+  drawStage();
+}
+
+function setMode(m){
+  S.mode=m;
+  $('#setupPanel').hidden = m!=='setup';
+  $('#reviewPanel').hidden = m!=='review';
+  stage.classList.toggle('tappable', m==='setup');
+  $('#hint').innerHTML = m==='setup'
+    ? `<b>Step 2:</b> Use the slider to find a frame <b>before the first rep</b> where the whole plate is visible, then <b>tap the coloured part of the plate</b>. Tracking starts from that frame.`
+    : `<b>Done.</b> Press ▶ to watch the path being drawn. Your numbers are below.`;
+  drawStage();
+}
+
+/* ----------------------------- tracking ---------------------------- */
+// Follows the plate frame to frame: search near where it is predicted to be,
+// fall back to the whole frame if it has been lost for a while.
+function makeTracker(){
+  const T={t:[],x:[],y:[],flag:[],kr:[]};
+  let last=null, prev=null, lastT=0, prevT=0, lostSince=null, first=true;
+  const opts={color:S.color, tol:S.tol, R:S.R};
+  function step(t,data){
+    const lostLong = lostSince!=null && t-lostSince>0.3;
+    let o;
+    if(first) o={...opts, target:S.tap, maxDist:0.15*Math.max(S.pw,S.ph)};
+    else if(last && !lostLong){
+      let pred=last;
+      if(prev && lastT>prevT && lastT-prevT<0.1){ const k=Math.min(5,(t-lastT)/(lastT-prevT)); pred={x:last.x+(last.x-prev.x)*k, y:last.y+(last.y-prev.y)*k}; }
+      o={...opts, roiCenter:pred, target:pred};
+    } else o={...opts, target:last||S.tap, maxDist:null};
+    first=false;
+    let r=detectPlate(data,S.pw,S.ph,o);
+    if(r && last && !lostLong){
+      const allowed=0.45*S.R*Math.max(1,(t-lastT)*30)+0.5*S.R;   // a bar can't teleport
+      if(Math.hypot(r.x-last.x,r.y-last.y)>allowed) r=null;
+    }
+    T.t.push(t); T.x.push(r?r.x:null); T.y.push(r?r.y:null); T.flag.push(r?r.flag:null); T.kr.push(r?r.kr:null);
+    if(r){ prev=last; prevT=lastT; last={x:r.x,y:r.y}; lastT=t; lostSince=null; } else if(lostSince==null) lostSince=t;
+  }
+  return {T, step};
+}
+function trackProgress(t,t0){
+  const p=Math.min(1,(t-t0)/Math.max(0.01,S.duration-t0));
+  $('#progBar>div').style.width=(p*100).toFixed(1)+'%';
+  $('#progLbl').textContent=`Tracking… ${(p*100).toFixed(0)}%`;
+  S.result=buildResult(true); drawStage(); updateTimeUI();
+}
+// Fast path: play the clip in slow motion and process every frame as it is shown.
+// Playback speed adapts so processing keeps up; real frame timestamps are used.
+function trackByPlayback(tr,t0){
+  return new Promise(resolve=>{
+    let done=false, lastMT=-1, procAvg=20, interval=1/30, n=0;
+    const finish=()=>{ if(done) return; done=true; video.pause();
+      document.removeEventListener('visibilitychange',vis); video.removeEventListener('ended',finish); resolve(); };
+    const vis=()=>{ if(done) return; if(document.hidden) video.pause(); else video.play().catch(()=>{}); };
+    const onFrame=(now,md)=>{
+      if(done) return;
+      if(S.cancel){ finish(); return; }
+      const t=md.mediaTime;
+      if(t>lastMT+1e-4){
+        if(lastMT>=0){ const d=t-lastMT; if(d>0.003 && d<interval*0.9) interval=d; }
+        lastMT=t;
+        const a=performance.now();
+        tr.step(t, grabFrame());
+        procAvg=0.8*procAvg+0.2*(performance.now()-a);
+        const want=Math.max(0.1, Math.min(1, interval*1000/(procAvg*1.6)));
+        if(Math.abs(want-video.playbackRate)/video.playbackRate>0.1) video.playbackRate=want;
+        if(++n%4===0) trackProgress(t,t0);
+      }
+      if(video.ended || t>=S.duration-0.002){ finish(); return; }
+      video.requestVideoFrameCallback(onFrame);
+    };
+    video.addEventListener('ended',finish);
+    document.addEventListener('visibilitychange',vis);
+    video.requestVideoFrameCallback(onFrame);
+    video.playbackRate=0.5;
+    video.play().catch(finish);
+  });
+}
+// Fallback for browsers without requestVideoFrameCallback: seek frame by frame (slower).
+async function trackBySeeking(tr,t0){
+  const dt=1/30, N=Math.max(1, Math.floor((S.duration-0.002-t0)/dt)+1);
+  for(let i=0;i<N && !S.cancel;i++){
+    const t=t0+i*dt; await seekTo(t); tr.step(t, grabFrame());
+    if(i%3===0) trackProgress(t,t0);
+  }
+}
+async function runTracking(){
+  if(!S.R) return;
+  S.busy=true; S.cancel=false; video.pause();
+  $('#trackBtn').disabled=true; $('#cancelBtn').hidden=false; $('#progBar').hidden=false;
+  S.result=null; S.sel=null;
+  const t0=S.tap.time, tr=makeTracker(), T=tr.T;
+  S.track=T;
+  await seekTo(t0);
+  if('requestVideoFrameCallback' in HTMLVideoElement.prototype) await trackByPlayback(tr,t0);
+  else await trackBySeeking(tr,t0);
+  video.playbackRate=+$('#rate').value;
+  S.busy=false;
+  $('#cancelBtn').hidden=true; $('#progBar').hidden=true; $('#trackBtn').disabled=false; $('#progLbl').textContent='';
+  if(T.t.length<5) return;
+  // real frame rate of the clip (used for the frame-step buttons)
+  const diffs=[]; for(let i=1;i<T.t.length;i++) diffs.push(T.t[i]-T.t[i-1]);
+  const md=percentile(diffs,0.1); if(md>0) S.fps=Math.max(15,Math.min(240,Math.round(1/md)));
+  S.result=buildResult(false);
+  computeMetrics();
+  setMode('review');
+  renderResults();
+  $('#results').hidden=false;
+  await seekTo(t0);
+  drawStage(); updateTimeUI(); drawCharts();
+}
+
+/* --------------------------- post-process -------------------------- */
+function buildResult(partial){
+  const T=S.track, n=T.t.length, t=T.t;
+  const x=T.x.slice(), y=T.y.slice(), flag=T.flag.slice();
+  // fill short gaps (up to 0.35 s) by straight-line interpolation
+  let last=-1;
+  for(let i=0;i<n;i++){ if(x[i]==null) continue;
+    if(last>=0 && i-last>1 && t[i]-t[last]<=0.35) for(let k=last+1;k<i;k++){ const f=(t[k]-t[last])/(t[i]-t[last]);
+      x[k]=x[last]+(x[i]-x[last])*f; y[k]=y[last]+(y[i]-y[last])*f; flag[k]='interp'; }
+    last=i; }
+  // pixel scale: refine plate radius from all frames where the full plate was visible
+  const krs=T.kr.filter(v=>v!=null); let R=S.R;
+  if(krs.length>=5){ const m=median(krs); if(m>0.85*S.R && m<1.15*S.R) R=m; }
+  const cmPx=(S.plateCm/2)/R;
+  // light Gaussian smoothing over time (sigma 25 ms: removes jitter but keeps fast catches/drives sharp)
+  const sig=0.025, span=2.5*sig;
+  const sx=new Array(n).fill(null), sy=new Array(n).fill(null);
+  for(let i=0;i<n;i++){ if(x[i]==null) continue; let ws=0,ax=0,ay=0;
+    let j0=i; while(j0>0 && t[i]-t[j0-1]<=span) j0--;
+    for(let j=j0; j<n && t[j]-t[i]<=span; j++) if(x[j]!=null){ const d=t[j]-t[i], w=Math.exp(-(d*d)/(2*sig*sig)); ws+=w; ax+=w*x[j]; ay+=w*y[j]; }
+    sx[i]=ax/ws; sy[i]=ay/ws; }
+  const X=sx.map(v=>v==null?null:v*cmPx), Y=sy.map(v=>v==null?null:(S.ph-v)*cmPx);
+  const vy=new Array(n).fill(null);
+  for(let i=0;i<n;i++){ if(Y[i]==null) continue;
+    const a=(i>0 && Y[i-1]!=null)? i-1 : i, b=(i<n-1 && Y[i+1]!=null)? i+1 : i;
+    if(b>a) vy[i]=(Y[b]-Y[a])/(t[b]-t[a])/100; }
+  const valid=x.filter(v=>v!=null).length;
+  const Yraw=y.map(v=>v==null?null:(S.ph-v)*cmPx);   // unsmoothed, for accurate peak speeds
+  const res={t:T.t, sx, sy, X, Y, Yraw, vy, flag, cmPx, R, n, reps:[], repOf:new Array(n).fill(-1),
+    found: T.x.filter(v=>v!=null).length/n, fitted: flag.filter(f=>f==='fit').length, valid};
+  if(!partial) detectReps(res);
+  return res;
+}
+
+// Each attempt runs from the start of the explosive pull to the highest standing point.
+// The start is found from bar speed, so it works from the floor and from any hang position,
+// and it skips picking the bar up off the floor before a hang lift.
+function detectReps(r){
+  const ys=r.Y.filter(v=>v!=null); if(ys.length<5) return;
+  const floor=percentile(ys,0.03), top=percentile(ys,0.97), range=top-floor;
+  r.floor=floor; r.minY=percentile(ys,0.01);
+  if(range<10) return;
+  const low=floor+0.15*range, high=floor+0.75*range, pullZone=floor+0.6*range;
+  let state='low', segStart=r.Y.findIndex(v=>v!=null), cur=null;
+  const finalize=(seg0,peak)=>{
+    // the pull = fastest upward bar speed in the lower part of the movement (excludes the jerk drive)
+    const iv=argmaxV(r,seg0,peak,i=>r.Y[i]!=null && r.Y[i]<pullZone);
+    if(iv<0 || r.vy[iv]<0.8) return;                       // not explosive: e.g. just picking the bar up
+    let s=iv; while(s>seg0 && r.vy[s-1]!=null && r.vy[s-1]>0.02) s--;   // back to where the bar started moving up
+    let e=peak; for(let i=s;i<=peak;i++) if(r.Y[i]!=null && r.Y[i]>=r.Y[peak]-0.5){ e=i; break; }
+    if(e>s) r.reps.push({s,e,iv});
+  };
+  for(let i=segStart;i<r.n;i++){
+    const y=r.Y[i]; if(y==null) continue;
+    if(state==='low' && y>high){ cur={seg0:segStart, peak:i, down:-1}; state='high'; }
+    else if(state==='high'){
+      if(y>r.Y[cur.peak]){ cur.peak=i; cur.down=-1; }
+      if(y<low){ finalize(cur.seg0,cur.peak); state='low'; segStart=i; cur=null; continue; }
+      // touch-and-go hang reps: bar lowered back to the hang (not the floor) and pulled again
+      if(y<pullZone && cur.down<0) cur.down=i;
+      if(cur.down>=0 && y<pullZone && r.vy[i]!=null && r.vy[i]>1.0){
+        finalize(cur.seg0,cur.peak); state='low'; segStart=cur.down; cur=null;
+      }
+    }
+  }
+  if(cur) finalize(cur.seg0,cur.peak);
+  r.reps.forEach((rep,k)=>{ for(let i=rep.s;i<=rep.e;i++) r.repOf[i]=k; });
+}
+
+/* ---------------------- lift-specific analysis ---------------------- */
+const LIFTS={
+  snatch: {name:'Snatch',       kind:'snatch'},
+  clean:  {name:'Clean',        kind:'clean'},
+  cj:     {name:'Clean & Jerk', kind:'clean', jerk:true},
+  psnatch:{name:'Power Snatch', kind:'snatch', power:true},
+  pclean: {name:'Power Clean',  kind:'clean',  power:true},
+};
+// pct: rough expected bar height at the start, % of body height. ref: start height (cm above the floor-start
+// bar position) used for the reference path of a 170 cm lifter when the floor isn't visible.
+const STARTS={
+  floor:{name:'From the floor', prefix:''},
+  low:  {name:'Low hang (at or just below the knee)', prefix:'Low Hang ', pct:[22,30], ref:27},
+  hang: {name:'Hang (just above the knee to mid-thigh)', prefix:'Hang ', pct:[30,40], ref:40},
+  high: {name:'High hang (upper thigh to hip)', prefix:'High Hang ', pct:[40,52], ref:56},
+};
+function liftName(){ return STARTS[S.start].prefix + LIFTS[S.lift].name; }
+
+// Typical elite pattern for a 170 cm lifter with 45 cm plates: [x cm (+ = forward/towards toes), height cm above liftoff].
+// Built from published averages (DX1 ≈ 4 cm back, DX2 ≈ 2 cm forward, loop back ≈ 6 cm,
+// snatch peak ≈ 72% of body height, drop ≈ 12 cm). Not one athlete's tracked lift.
+const REF={
+  snatch:{peak:100, pts:[[0,0],[-1.5,15],[-3,30],[-4,42],[-3.5,52],[-2.5,62],[-2,70],[-2.2,80],[-3,90],[-4,97],[-4.6,100],[-6,99],[-7.2,95],[-7.8,91],[-8,88]]},
+  clean:{peak:80,  pts:[[0,0],[-1.5,12],[-3,24],[-4,34],[-3.4,42],[-2.4,50],[-2,57],[-2.3,64],[-3.2,72],[-4.2,78],[-4.6,80],[-6,79],[-7.2,75],[-7.8,70],[-8,66]]},
+};
+const REF_HEIGHT=170;
+
+const JERK_DEFS=[
+  {k:'dip', l:'Jerk dip', u:'cm', ref:'dipPct', est:true, g:'How far the bar dipped before the jerk drive.'},
+  {k:'driveV', l:'Jerk drive speed', u:'m/s', d:2, g:'Fastest upward bar speed in the jerk drive.'},
+  {k:'jDrop', l:'Jerk drop under', u:'cm', g:'How far the bar fell from its highest point in the jerk to the split/catch.'},
+  {k:'jDrift', l:'Jerk drift', u:'cm', signed:true, ref:[-3,1], est:true, g:'Where the bar finished overhead compared with the rack position (+ forward, − back). It should travel close to straight up.'},
+  {k:'jDev', l:'Jerk off vertical', u:'cm', ref:[0,4], est:true, g:'Furthest the bar strayed sideways from a vertical line during the jerk.'},
+];
+// Metric definitions for the chosen lift + start. ref: [lo,hi] typical elite range, or a %-of-height rule.
+// est: range is a rough estimate (shown with ≈), not taken from a specific study.
+function metricDefs(){
+  const L=LIFTS[S.lift], hang=S.start!=='floor', sn=L.kind==='snatch', pw=!!L.power, est=hang||pw;
+  const lname = (pw?'power ':'') + (sn?'snatch':'clean');
+  const defs=[];
+  if(hang) defs.push({k:'startBar', l:'Start height', u:'cm', ref:'startPct', est:true,
+    g:'Bar height above the floor when the explosive pull started. Checks that your hang position matches the one you picked.'});
+  defs.push(
+    {k:'peakBar', l:'Peak bar height', u:'cm', ref:'peakPct', g:'Highest point of the bar above the floor, before you dropped under it.'},
+    {k:'peakH', l:'Bar rise', u:'cm', g:'How far the bar rose from the start of the pull to its highest point.'},
+    {k:'peakV', l:'Peak speed', u:'m/s', d:2, ref: sn?[1.6,2.0]:[1.3,1.7], est: est||!sn,
+      g:'Fastest upward bar speed, normally at the end of the second pull.'+(hang?' From the hang it is often a little lower than from the floor.':'')},
+    {k:'dx1', l:'Back (DX1)', u:'cm', ref: hang?null:[2,8],
+      g: hang ? 'How far the bar moved back towards you after the start. From the hang there is no first pull, so this is usually small and has no elite range.'
+              : 'How far the bar moved back towards you in the first pull, from the floor to its furthest-back point.'},
+    {k:'dx2', l:'Forward (DX2)', u:'cm', ref:[0,4], est,
+      g:'How far the bar then moved forward (away from you) in the second pull. Smaller is usually better: a big number means the bar swung out in front.'},
+    {k:'dxl', l:'Loop back (DXL)', u:'cm', ref:[3,12], est, g:'How far the bar came back towards you from its most forward point to the catch.'},
+    {k:'catchX', l:'Catch vs start', u:'cm', signed:true,
+      g:'Where you caught the bar compared with where the pull started (+ in front, − behind). Elite lifters usually catch a few cm behind the start.'},
+    {k:'catchBar', l:'Catch height', u:'cm', ref:'catchPct',
+      g: pw ? `Bar height above the floor when you caught it. In a ${lname} it should be caught high, with your hips above parallel.` : 'Bar height above the floor when you caught it.'},
+    {k:'drop', l:'Drop under', u:'cm', ref: pw?[0,10] : sn?[8,18]:[8,20], est: pw||!sn,
+      g:'How far the bar fell from its highest point to the catch. Smaller usually means a faster, more efficient pull-under.'+(pw?' Power lifts are caught higher, so the drop is smaller.':'')},
+    {k:'turn', l:'Turnover', u:'s', d:2, g:'Time from the bar’s highest point to the catch.'},
+  );
+  if(!L.jerk) return defs;
+  return defs.map(m=>({...m, l:'Clean '+m.l.charAt(0).toLowerCase()+m.l.slice(1)})).concat(JERK_DEFS);
+}
+
+function scanPeak(r,from,end){ let m=from; for(let i=from;i<=end;i++){ if(r.Y[i]==null) continue; if(r.Y[m]==null || r.Y[i]>r.Y[m]) m=i; else if(r.Y[i]<r.Y[m]-2) break; } return m; }
+// lowest point after 'from' (stops once the bar has risen 2 cm); returns the FIRST frame within 0.5 cm of it,
+// so a pause in the catch doesn't count as turnover time
+function scanValley(r,from,end){ let m=from; for(let i=from;i<=end;i++){ if(r.Y[i]==null) continue; if(r.Y[m]==null || r.Y[i]<r.Y[m]) m=i; else if(r.Y[i]>r.Y[m]+2) break; }
+  for(let i=from;i<m;i++) if(r.Y[i]!=null && r.Y[i]<=r.Y[m]+0.5) return i; return m; }
+// Upward speed (m/s) at frame i from a local cubic fit of the unsmoothed heights over ±w s.
+// Smoothing blunts short speed peaks (up to ~10% on a fast hang pull); this keeps them.
+function cubicV(r,i){
+  const t=r.t, Y=r.Yraw, w=Math.max(0.07, 2.2/(S.fps||30));
+  const M=[[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]], b=[0,0,0,0]; let n=0;
+  const add=j=>{ if(Y[j]==null) return; n++; const d=t[j]-t[i], p=[1,d,d*d,d*d*d]; for(let a=0;a<4;a++){ b[a]+=p[a]*Y[j]; for(let c=0;c<4;c++) M[a][c]+=p[a]*p[c]; } };
+  for(let j=i;j>=0 && t[i]-t[j]<=w;j--) add(j); for(let j=i+1;j<t.length && t[j]-t[i]<=w;j++) add(j);
+  if(n<5) return r.vy[i];
+  const A=M.map((row,k)=>[...row,b[k]]);
+  for(let c=0;c<4;c++){ let pv=c; for(let q=c+1;q<4;q++) if(Math.abs(A[q][c])>Math.abs(A[pv][c])) pv=q; [A[c],A[pv]]=[A[pv],A[c]];
+    if(Math.abs(A[c][c])<1e-12) return r.vy[i];
+    for(let q=0;q<4;q++) if(q!==c){ const k=A[q][c]/A[c][c]; for(let z=c;z<5;z++) A[q][z]-=k*A[c][z]; } }
+  return A[1][4]/A[1][1]/100;
+}
+// peak upward speed between frames a..b, searched around the smoothed peak -> {i, v}
+function peakSpeed(r,a,b,iv){
+  let best={i:iv, v:r.vy[iv]}; const lo=Math.max(a, iv-Math.round(0.12*(S.fps||30))), hi=Math.min(b, iv+Math.round(0.12*(S.fps||30)));
+  for(let i=lo;i<=hi;i++){ if(r.Yraw[i]==null) continue; const v=cubicV(r,i); if(v!=null && v>best.v) best={i,v}; }
+  return best;
+}
+function argmaxV(r,a,b,cond){ let m=-1; for(let i=a;i<=b;i++){ if(r.vy[i]==null || (cond && !cond(i))) continue; if(m<0 || r.vy[i]>r.vy[m]) m=i; } return m; }
+
+// Pull: start -> highest point (where the bar stops rising) -> catch.
+function pullMetrics(r,s,end,F,Hh,iv0){
+  const iv=(iv0!=null && iv0>=s && iv0<=end) ? iv0 : argmaxV(r,s,end); if(iv<0) return null;
+  let p=-1;
+  for(let i=iv;i<=end && r.t[i]-r.t[iv]<=0.6;i++) if(r.vy[i]!=null && r.vy[i]<=0.05){ p=i; break; }
+  if(p<0){ let mv=Infinity; for(let i=iv;i<=end && r.t[i]-r.t[iv]<=0.6;i++) if(r.vy[i]!=null && r.vy[i]<mv){ mv=r.vy[i]; p=i; } }
+  if(p<0) return null;
+  let c=scanValley(r,p,end); if(r.Y[p]-r.Y[c]<0.5) c=p;
+  const hp=Hh(p); let back=s, minF=0;
+  for(let i=s;i<=p;i++){ if(r.X[i]==null) continue; if(Hh(i)>0.6*hp) break; if(F(i)<minF){ minF=F(i); back=i; } }
+  let fwd=back, maxF=F(back); for(let i=back;i<=p;i++){ if(r.X[i]==null) continue; if(F(i)>maxF){ maxF=F(i); fwd=i; } }
+  const pv=peakSpeed(r,s,p,iv);
+  return {p, c, iv, pvI:pv.i, back, fwd, peakH:hp, peakV:pv.v, dx1:-minF, dx2:maxF-minF, dxl:maxF-F(c), catchX:F(c),
+    drop:r.Y[p]-r.Y[c], pullT:r.t[p]-r.t[s], turn:r.t[c]-r.t[p]};
+}
+// Jerk: rack -> dip -> drive -> highest point -> catch -> recovery.
+function jerkPhases(r,s,e,Hh){
+  const range=Hh(e); if(range<20) return null;
+  const jd=argmaxV(r,s,e,i=>r.Y[i]!=null && Hh(i)>0.5*range);
+  if(jd<0 || r.vy[jd]<0.6) return null;
+  let b=jd; while(b>s && r.vy[b-1]!=null && r.vy[b-1]>0.02) b--;
+  let k=b; while(k>s && r.vy[k-1]!=null && r.vy[k-1]<-0.02) k--;
+  let db=k; for(let i=k;i<=jd;i++) if(r.Y[i]!=null && r.Y[i]<r.Y[db]) db=i;
+  const dip=r.Y[k]-r.Y[db]; if(dip<3) return null;
+  const jp=scanPeak(r,jd,e); let jc=scanValley(r,jp,e); if(r.Y[jp]-r.Y[jc]<0.5) jc=jp;
+  return {rack:k, db, jd, jp, jc, dip};
+}
+
+function computeMetrics(){
+  const r=S.result; if(!r) return; const d=S.facing, L=LIFTS[S.lift], half=S.plateCm/2;
+  for(const rep of r.reps){
+    for(const key of Object.keys(rep)) if(key!=='s' && key!=='e' && key!=='iv') delete rep[key];
+    const {s,e}=rep, X0=r.X[s], Y0=r.Y[s];
+    const F=i=>(r.X[i]-X0)*d, Hh=i=>r.Y[i]-Y0;
+    // Floor level: known if the pull starts on the floor, or if the bar is seen on the floor elsewhere
+    // in the video (picked up or dropped). Heights "above the floor" need it.
+    let floorY=null;
+    if(S.start==='floor') floorY=Y0; else if(r.minY!=null && Y0-r.minY>8) floorY=r.minY;
+    const above=i=>floorY==null ? null : r.Y[i]-floorY+half;
+    rep.floorKnown=floorY!=null; rep.marks=[]; rep.phases=[];
+    const J = L.jerk ? jerkPhases(r,s,e,Hh) : null;
+    const pullEnd = J ? J.rack : e;
+    const P=pullMetrics(r,s,pullEnd,F,Hh,rep.iv); if(!P) continue;
+    Object.assign(rep,P); rep.lineTop=P.p;
+    rep.startBar = S.start!=='floor' ? above(s) : null;
+    rep.peakBar=above(P.p); rep.catchBar=above(P.c);
+    rep.marks.push({i:P.back,l:'B'}); if(P.fwd!==P.back) rep.marks.push({i:P.fwd,l:'F'});
+    rep.marks.push({i:P.p,l:'P'}); if(P.c!==P.p) rep.marks.push({i:P.c,l:'C'});
+    const pn = L.jerk ? 'clean ' : '';
+    rep.phases=[{name:pn+'pull',a:s,b:P.p},{name:pn+'pull-under / catch',a:P.p,b:P.c},{name:pn+'recovery (stand up)',a:P.c,b:pullEnd}];
+    if(J){
+      let jDev=0; for(let i=J.rack;i<=e;i++) if(r.X[i]!=null) jDev=Math.max(jDev,Math.abs(F(i)-F(J.rack)));
+      Object.assign(rep,{rack:J.rack, db:J.db, jd:J.jd, jp:J.jp, jc:J.jc, dip:J.dip, driveV:peakSpeed(r,J.db,J.jp,J.jd).v,
+        jDrop:r.Y[J.jp]-r.Y[J.jc], jDrift:F(e)-F(J.rack), jDev, rackH:Hh(J.rack)});
+      rep.marks.push({i:J.db,l:'D'});
+      rep.phases.push({name:'jerk dip',a:J.rack,b:J.db},{name:'jerk drive',a:J.db,b:J.jp},{name:'jerk drop under',a:J.jp,b:J.jc},{name:'jerk recovery',a:J.jc,b:e});
+    }
+    rep.marks.push({i:e,l:'L'});
+    rep.hud = rep.peakV!=null ? `peak ${rep.peakV.toFixed(2)} m/s` : '';
+  }
+}
+
+// Elite comparison for one metric -> {yours, ref, status:'ok'|'low'|'high'|'na'}
+function evalMetric(rep,m){
+  const v=rep[m.k], dec=m.d??1, est=m.est?'≈ ':'';
+  if(v==null){
+    const needFloor=['peakBar','startBar','catchBar'].includes(m.k);
+    return {yours:'–', ref: needFloor ? 'needs the bar on the floor somewhere in the video' : '', status:'na'};
+  }
+  const base=(m.signed? fmtS(v,dec) : fmt(v,dec)) + ' ' + m.u;
+  if(m.ref==='peakPct' || m.ref==='startPct' || m.ref==='catchPct'){
+    const L=LIFTS[S.lift]; let range=null, e='≈ ';
+    if(m.ref==='peakPct' && !L.power){ range = L.kind==='snatch' ? [70,76] : [55,65]; e = L.kind==='snatch' ? '' : '≈ '; }
+    if(m.ref==='startPct') range=STARTS[S.start].pct;
+    const p=S.heightCm ? v/S.heightCm*100 : null;
+    const yours=base + (p!=null ? ` (${p.toFixed(1)}% of your height)` : '');
+    if(!range) return {yours, ref: m.ref==='peakPct' ? '≈ higher than in the full lift (no published range)' : '', status:'na'};
+    const refTxt=`${e}${range[0]}–${range[1]}% of body height`;
+    if(p==null) return {yours, ref: refTxt+' (enter your height to compare)', status:'na'};
+    return {yours, ref:refTxt, status: p<range[0]?'low':p>range[1]?'high':'ok'};
+  }
+  if(m.ref==='dipPct'){
+    const h=S.heightCm||REF_HEIGHT, lo=0.08*h, hi=0.12*h;
+    return {yours: base + (S.heightCm? ` (${(v/S.heightCm*100).toFixed(1)}% of your height)`:''),
+      ref:`≈ 8–12% of body height (${lo.toFixed(0)}–${hi.toFixed(0)} cm${S.heightCm?'':' at 170 cm'})`, status: v<lo?'low':v>hi?'high':'ok'};
+  }
+  if(!m.ref) return {yours:base, ref:'', status:'na'};
+  const [lo,hi]=m.ref;
+  return {yours:base, ref:`${est}${lo} to ${hi} ${m.u}`, status: v<lo?'low':v>hi?'high':'ok'};
+}
+const STATUS_TXT={ok:'✓ within range', low:'↓ below range', high:'↑ above range', na:''};
+
+// Reference path sized to this lifter: by height if given, else from the user's own bar heights.
+function refScale(rep,kind){
+  if(S.heightCm) return S.heightCm/REF_HEIGHT;
+  if(rep.peakBar!=null) return Math.max(0.6, (rep.peakBar-22.5)/REF[kind].peak);
+  if(S.start==='floor' && rep.peakH>0) return rep.peakH/REF[kind].peak;
+  return 1;
+}
+// Elite reference path for this rep's lift + start, as [x cm, h cm] relative to the start of the pull.
+// Power lifts: smaller drop under. Hang lifts: the elite floor path, from the same start height.
+function refPathFor(rep){
+  if(!rep || rep.peakH==null) return null;
+  const L=LIFTS[S.lift], k=refScale(rep,L.kind);
+  let pts=REF[L.kind].pts.map(([x,h])=>[x*k,h*k]);
+  let pk=0; pts.forEach((p,i)=>{ if(p[1]>pts[pk][1]) pk=i; });
+  if(L.power){ const top=pts[pk][1]; pts=pts.map(([x,h],i)=> i>pk ? [x, top-(top-h)*0.45] : [x,h]); }
+  if(S.start!=='floor'){
+    const hs = rep.startBar!=null ? rep.startBar-S.plateCm/2 : STARTS[S.start].ref*k;
+    let cut=-1; for(let i=0;i<pk;i++) if(pts[i][1]<=hs && pts[i+1][1]>hs){ cut=i; break; }
+    if(cut<0) return null;
+    const [x1,h1]=pts[cut], [x2,h2]=pts[cut+1], f=(hs-h1)/(h2-h1);
+    pts=[[x1+(x2-x1)*f, hs], ...pts.slice(cut+1)];
+  }
+  const [x0,h0]=pts[0]; return pts.map(([x,h])=>[x-x0,h-h0]);
+}
+function jerkRefPts(rep){
+  const r=S.result, Hj=r.Y[rep.e]-r.Y[rep.rack], dipRef=0.10*(S.heightCm||REF_HEIGHT);
+  return [[0,0],[0,-dipRef],[0,0],[-0.5,Hj*0.5],[-1.5,Hj]];
+}
+// Reference polylines in processing-pixel coordinates (for the video overlay).
+function refPolylines(rep){
+  const r=S.result, d=S.facing, out=[]; const ref=refPathFor(rep); if(!ref) return out;
+  const toPx=(ax,ay,x,h)=>[ax + x*d/r.cmPx, ay - h/r.cmPx];
+  const ax=r.sx[rep.s], ay=r.sy[rep.s];
+  out.push(ref.map(([x,h])=>toPx(ax,ay,x,h)));
+  if(LIFTS[S.lift].jerk && rep.rack!=null){ const bx=r.sx[rep.rack], by=r.sy[rep.rack]; out.push(jerkRefPts(rep).map(([x,h])=>toPx(bx,by,x,h))); }
+  return out;
+}
+function phaseAt(rep,i){ for(const p of rep.phases||[]) if(i>=p.a && i<=p.b) return p.name; return ''; }
+
+function setLift(lift,start){
+  if(lift) S.lift=lift; if(start) S.start=start;
+  $('#lift').value=S.lift; $('#lift2').value=S.lift; $('#start').value=S.start; $('#start2').value=S.start;
+  $('#phaseSeg').hidden = !LIFTS[S.lift].jerk;
+  if(!LIFTS[S.lift].jerk){ S.chartPhase='clean'; document.querySelectorAll('#phaseSeg button').forEach(b=>b.classList.toggle('on', b.dataset.p==='clean')); }
+  if(S.result && S.result.reps){ computeMetrics(); renderResults(); drawStage(); drawCharts(); }
+}
+
+/* ------------------------------ drawing ---------------------------- */
+function layoutStage(){
+  if(!S.vw) return;
+  const wrap=$('#stageWrap'), maxW=wrap.clientWidth, maxH=Math.min(window.innerHeight*0.68, 760);
+  let w=maxW, h=w*S.vh/S.vw; if(h>maxH){ h=maxH; w=h*S.vw/S.vh; }
+  stage.style.width=w+'px'; stage.style.height=h+'px';
+  const dpr=Math.min(window.devicePixelRatio||1, 2);
+  stage.width=Math.round(w*dpr); stage.height=Math.round(h*dpr);
+  drawStage();
+}
+function drawStage(){
+  if(!S.vw || video.readyState<2) return;
+  paint(sctx, stage.width, stage.height, video.currentTime, {
+    setup: S.mode==='setup' && !S.busy,
+    progressive: S.busy ? false : $('#optProg').checked,
+    guides: !S.busy && $('#optGuides').checked, ref: !S.busy && $('#optRef').checked, hud: !S.busy});
+  if(S.mode==='review' && !$('#results').hidden) drawVelChart();
+}
+function maskOverlay(){
+  const key=video.currentTime.toFixed(4)+'|'+S.tol+'|'+(S.color&&S.color.h);
+  if(S.maskCache && S.maskCache.key===key) return S.maskCache.cv;
+  const data=grabFrame();
+  const m=cleanMask(computeMask(data,S.pw,0,0,S.pw,S.ph,S.color,S.tol),S.pw,S.ph);
+  const cv=document.createElement('canvas'); cv.width=S.pw; cv.height=S.ph;
+  const c=cv.getContext('2d'), img=c.createImageData(S.pw,S.ph);
+  for(let i=0;i<m.length;i++) if(m[i]){ const j=i*4; img.data[j]=40; img.data[j+1]=255; img.data[j+2]=140; img.data[j+3]=120; }
+  c.putImageData(img,0,0);
+  S.maskCache={key,cv}; return cv;
+}
+function paint(ctx,W,H,now,opt){
+  ctx.save();
+  ctx.drawImage(video,0,0,W,H);
+  const k=W/S.pw, lw=Math.max(2, W/300);
+  if(opt.setup && S.color){
+    ctx.drawImage(maskOverlay(),0,0,W,H);
+    if(S.calib && Math.abs(now-S.tap.time)<0.5/S.fps){
+      ctx.lineWidth=lw; ctx.strokeStyle='#ffd23f'; ctx.setLineDash([lw*3,lw*2]);
+      ctx.beginPath(); ctx.arc(S.calib.x*k, S.calib.y*k, S.calib.R*k, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+      cross(ctx, S.calib.x*k, S.calib.y*k, lw*5, lw);
+    }
+  }
+  const r=S.result;
+  if(r && !opt.setup){
+    ctx.lineJoin='round'; ctx.lineCap='round';
+    const ri=activeRep(now, opt.progressive);
+    if(opt.ref && ri!=null){   // elite reference path underneath
+      ctx.save(); ctx.strokeStyle='rgba(255,255,255,.9)'; ctx.lineWidth=Math.max(1.5,lw*0.7); ctx.setLineDash([lw*2.5,lw*1.8]);
+      ctx.shadowColor='rgba(0,0,0,.8)'; ctx.shadowBlur=lw;
+      for(const pl of refPolylines(r.reps[ri])){ ctx.beginPath(); pl.forEach(([x,y],j)=>j?ctx.lineTo(x*k,y*k):ctx.moveTo(x*k,y*k)); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.shadowColor='rgba(0,0,0,.7)'; ctx.shadowBlur=lw*1.5;
+    let col=null, open=false, lastP=null, curP=null;
+    for(let i=0;i<r.n;i++){
+      if(opt.progressive && r.t[i]>now+1e-4) break;
+      if(r.sx[i]==null){ if(open){ ctx.stroke(); open=false; } lastP=null; continue; }
+      const p=[r.sx[i]*k, r.sy[i]*k], rp=r.repOf[i], c=rp>=0 ? REP_COLORS[rp%REP_COLORS.length] : GREY;
+      const faded = S.sel!=null && rp!==S.sel;
+      const cc = c + (faded ? '55' : '');
+      if(!open || cc!==col){
+        if(open) ctx.stroke();
+        ctx.beginPath(); ctx.strokeStyle=cc; ctx.lineWidth = rp>=0 ? lw : lw*0.55;
+        ctx.moveTo(...(lastP||p)); open=true; col=cc;
+      }
+      ctx.lineTo(p[0],p[1]); lastP=p; curP=p;
+    }
+    if(open) ctx.stroke();
+    ctx.shadowBlur=0;
+    // start line + markers for the selected / current rep
+    if(opt.guides && ri!=null && r.reps[ri].marks){
+      const rep=r.reps[ri], sx0=r.sx[rep.s]*k, sy0=r.sy[rep.s]*k, syt=r.sy[rep.lineTop??rep.e]*k;
+      ctx.strokeStyle='rgba(255,210,63,.85)'; ctx.lineWidth=Math.max(1,lw*0.5); ctx.setLineDash([lw*1.2,lw*2.2]);
+      ctx.beginPath(); ctx.moveTo(sx0, sy0+lw*4); ctx.lineTo(sx0, syt-lw*6); ctx.stroke(); ctx.setLineDash([]);
+      const show=i=>!opt.progressive || r.t[i]<=now+1e-4;
+      for(const m of rep.marks) if(r.sx[m.i]!=null && show(m.i)) marker(ctx, r.sx[m.i]*k, r.sy[m.i]*k, m.l, lw);
+    }
+    if(curP && opt.progressive){ ctx.fillStyle='#fff'; ctx.strokeStyle='#000'; ctx.lineWidth=Math.max(1,lw*0.5);
+      ctx.beginPath(); ctx.arc(curP[0],curP[1],lw*1.8,0,Math.PI*2); ctx.fill(); ctx.stroke(); }
+    if(opt.hud && ri!=null){
+      const rep=r.reps[ri], fs=Math.max(12, W/38);
+      const txt=`Rep ${ri+1}` + (rep.hud ? ` · ${rep.hud}` : '');
+      ctx.font=`700 ${fs}px system-ui,sans-serif`; const tw=ctx.measureText(txt).width;
+      ctx.fillStyle='rgba(0,0,0,.6)'; roundRect(ctx, fs*0.6, fs*0.6, tw+fs*1.6, fs*1.8, fs*0.4); ctx.fill();
+      ctx.fillStyle=REP_COLORS[ri%REP_COLORS.length]; ctx.beginPath(); ctx.arc(fs*1.15, fs*1.5, fs*0.3, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle='#fff'; ctx.textBaseline='middle'; ctx.fillText(txt, fs*1.7, fs*1.52);
+    }
+  }
+  ctx.restore();
+}
+function activeRep(now, progressive){
+  const r=S.result; if(!r || !r.reps.length) return null;
+  if(S.sel!=null) return S.sel;
+  if(!progressive) return r.reps.length-1;
+  let a=null; r.reps.forEach((rep,i)=>{ if(r.t[rep.s]<=now+1e-4) a=i; }); return a;
+}
+function cross(ctx,x,y,s,lw){ ctx.strokeStyle='#ffd23f'; ctx.lineWidth=lw; ctx.beginPath(); ctx.moveTo(x-s,y); ctx.lineTo(x+s,y); ctx.moveTo(x,y-s); ctx.lineTo(x,y+s); ctx.stroke(); }
+function marker(ctx,x,y,label,lw){
+  const r=lw*3.2; ctx.fillStyle='rgba(0,0,0,.75)'; ctx.strokeStyle='#fff'; ctx.lineWidth=Math.max(1,lw*0.45);
+  ctx.beginPath(); ctx.arc(x+r*1.6,y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle='#fff'; ctx.font=`700 ${r*1.15}px system-ui,sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(label,x+r*1.6,y+r*0.05); ctx.textAlign='left';
+}
+function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+
+/* ------------------------------ results ---------------------------- */
+function renderResults(){
+  const r=S.result;
+  const pct=(r.found*100).toFixed(0);
+  let html=`<div class="muted small">${r.reps.length} rep${r.reps.length===1?'':'s'} found · plate found in ${pct}% of frames`+
+    (r.fitted? ` (${r.fitted} recovered with circle fit)`:'')+` · 1 video px ≈ ${(r.cmPx*S.scale).toFixed(2)} cm</div>`;
+  if(r.found<0.8) html+=`<div class="warn">The plate was lost in many frames. Try re-tracking with a higher colour tolerance, or film with a plate that stands out more from the background.</div>`;
+  if(!r.reps.length) html+=`<div class="warn">No reps detected. A rep needs a fast upward pull (at least 0.8 m/s). Make sure tracking started before the first rep, then check the path on the video above; if it jumps around, adjust the colour tolerance and re-track.</div>`;
+  if(LIFTS[S.lift].jerk && r.reps.length && r.reps.every(p=>p.rack==null)) html+=`<div class="warn">No jerk found, so only the clean was analysed. Make sure the whole jerk, including lockout overhead, is in the video.</div>`;
+  if(S.start!=='floor' && r.reps.length && r.reps.some(p=>!p.floorKnown)) html+=`<div class="warn">The bar was never seen on the floor, so heights above the floor (start, peak and catch height) can’t be measured. Start filming before you pick the bar up, or keep filming until you drop it.</div>`;
+  if(r.reps.some(p=>p.peakH!=null && p.peakH<20)) html+=`<div class="warn">At least one rep rose less than 20 cm. Check that the lift and start position you picked match the video.</div>`;
+  $('#summary').innerHTML=html;
+  const defs=metricDefs();
+  const rows=r.reps.map((rep,i)=>`<tr data-i="${i}" class="${S.sel===i?'sel':''}">
+    <td><span class="dot" style="background:${REP_COLORS[i%REP_COLORS.length]}"></span>${i+1}</td>`+
+    defs.map(m=>`<td>${m.signed? fmtS(rep[m.k],m.d??1) : fmt(rep[m.k],m.d??1)}</td>`).join('')+`</tr>`).join('');
+  $('#repTable').innerHTML=`<thead><tr><th>Rep</th>${defs.map(m=>`<th>${m.l}<br>${m.u}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+  $('#glossList').innerHTML=defs.map(m=>`<dt>${m.l}</dt><dd>${m.g}</dd>`).join('') +
+    `<dt>Markers</dt><dd>B = furthest back, F = furthest forward, P = highest point of the pull, C = catch${LIFTS[S.lift].jerk?', D = bottom of the jerk dip, L = lockout overhead':', L = standing lockout'}. The yellow dotted line is vertical through where the pull started${S.start==='floor'?' (bar left the floor)':''}; the white dashed line is the typical elite path${S.start!=='floor'?' from the same start height':''}.</dd>`;
+  // elite comparison for the selected rep (or rep 1)
+  const card=$('#compareCard');
+  if(!r.reps.length){ card.hidden=true; return; }
+  card.hidden=false;
+  const ri=S.sel ?? 0, rep=r.reps[ri];
+  $('#compareTitle').innerHTML=`<span class="dot" style="background:${REP_COLORS[ri%REP_COLORS.length]}"></span>Rep ${ri+1} compared with elite lifters`;
+  $('#compareTable').innerHTML=`<thead><tr><th>Measure</th><th>Yours</th><th>Typical elite</th><th></th></tr></thead><tbody>`+
+    defs.map(m=>{ const ev=evalMetric(rep,m); const cls=ev.status==='ok'?'st-ok':ev.status==='na'?'st-na':'st-off';
+      return `<tr><td>${m.l}</td><td>${ev.yours}</td><td class="muted">${ev.ref||'–'}</td><td class="${cls}">${STATUS_TXT[ev.status]}</td></tr>`; }).join('')+`</tbody>`;
+}
+function chartCanvas(cv, cssH){
+  const w=cv.parentElement.clientWidth-2, dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.style.height=cssH+'px'; cv.width=Math.round(w*dpr); cv.height=Math.round(cssH*dpr);
+  const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,cssH);
+  return {c,w,h:cssH};
+}
+function drawCharts(){ drawPathChart(); drawVelChart(); }
+function drawPathChart(){
+  const r=S.result; if(!r) return;
+  const {c,w,h}=chartCanvas($('#pathChart'), 400), z=+$('#zoom').value, d=S.facing;
+  const L=44, Rm=12, T=14, B=34, pw=w-L-Rm, ph=h-T-B;
+  const seg=(a,b,o)=>{ const pts=[]; for(let j=a;j<=b;j++) if(r.X[j]!=null) pts.push([(r.X[j]-r.X[o])*d, r.Y[j]-r.Y[o]]); return pts; };
+  const series=[]; let ref=null; const jerk = LIFTS[S.lift].jerk && S.chartPhase==='jerk';
+  r.reps.forEach((rep,i)=>{
+    if(rep.p==null){ if(!jerk) series.push({i,pts:seg(rep.s,rep.e,rep.s)}); return; }
+    if(jerk){ if(rep.rack!=null) series.push({i,pts:seg(rep.rack,rep.e,rep.rack)}); return; }
+    series.push({i,pts:seg(rep.s,rep.c,rep.s)});
+    series.push({i,pts:seg(rep.c, LIFTS[S.lift].jerk && rep.rack!=null ? rep.rack : rep.e, rep.s),faint:true});
+  });
+  if(r.reps.length){
+    const rep=r.reps[S.sel ?? 0];
+    if(jerk){ if(rep.rack!=null) ref=jerkRefPts(rep); }
+    else ref=refPathFor(rep);
+  }
+  let ymax=20, ymin=0, xabs=8;
+  [...series.map(s=>s.pts), ref||[]].forEach(pts=>pts.forEach(([x,y])=>{ ymax=Math.max(ymax,y+5); ymin=Math.min(ymin,y-3); xabs=Math.max(xabs,Math.abs(x)+3); }));
+  let s, sxp;
+  if(z>0){ s=Math.min(ph/(ymax-ymin), pw/(2*xabs*z)); sxp=s*z; }
+  else { s=ph/(ymax-ymin); sxp=Math.max(s, pw/(2*xabs)); }      // auto: fill the width
+  const zf=sxp/s, x0=L+pw/2, y0=T+ph;
+  const X=v=>x0+v*sxp, Y=v=>y0-(v-ymin)*s;
+  c.font='11px system-ui,sans-serif'; c.fillStyle='#9aa3ad'; c.strokeStyle='#2c323b'; c.lineWidth=1;
+  const ystep=(ymax-ymin)>120?20:10;
+  for(let v=Math.ceil(ymin/ystep)*ystep; v<=ymax; v+=ystep){ c.beginPath(); c.moveTo(L,Y(v)); c.lineTo(L+pw,Y(v)); c.stroke(); c.textAlign='right'; c.fillText(v+' cm', L-5, Y(v)+4); }
+  const xr=(pw/2)/sxp, xs = xr>30?10 : xr>12?5 : 2;
+  for(let v=-Math.floor(xr/xs)*xs; v<=xr; v+=xs){ c.beginPath(); c.moveTo(X(v),T); c.lineTo(X(v),y0); c.stroke(); c.textAlign='center'; c.fillText((v>0?'+':'')+v, X(v), y0+14); }
+  c.textAlign='center'; c.fillText('← back (towards you)   cm   forward (towards toes) →' + (zf>1.05?`   [horizontal ×${zf.toFixed(1)}]`:''), L+pw/2, y0+28);
+  c.strokeStyle='rgba(255,255,255,.6)'; c.setLineDash([4,4]); c.beginPath(); c.moveTo(X(0),T); c.lineTo(X(0),y0); c.stroke(); c.setLineDash([]);
+  if(ref){ c.strokeStyle='rgba(255,255,255,.85)'; c.lineWidth=2; c.setLineDash([6,4]); c.lineJoin='round';
+    c.beginPath(); ref.forEach(([x,y],k)=>k?c.lineTo(X(x),Y(y)):c.moveTo(X(x),Y(y))); c.stroke(); c.setLineDash([]); }
+  series.forEach(({i,pts,faint})=>{ if(pts.length<2) return;
+    const col=REP_COLORS[i%REP_COLORS.length], faded=(S.sel!=null && S.sel!==i);
+    c.strokeStyle=col+(faded?'40':faint?'70':''); c.lineWidth=faded||faint?1.5:2.5; c.lineJoin='round';
+    c.beginPath(); pts.forEach(([x,y],k)=>k?c.lineTo(X(x),Y(y)):c.moveTo(X(x),Y(y))); c.stroke();
+    if(!faint){ const [ex,ey]=pts[pts.length-1]; c.fillStyle=c.strokeStyle; c.fillRect(X(ex)-3,Y(ey)-3,6,6); }
+  });
+  c.textAlign='left'; let lx=L+6, ly=T+12;
+  [...new Set(series.map(s=>s.i))].forEach(i=>{ c.fillStyle=REP_COLORS[i%REP_COLORS.length]; c.fillRect(lx,ly-8,10,10); c.fillStyle='#c8cdd3'; c.fillText('Rep '+(i+1), lx+14, ly+1); ly+=15; });
+  if(ref){ c.strokeStyle='rgba(255,255,255,.85)'; c.lineWidth=2; c.setLineDash([6,4]); c.beginPath(); c.moveTo(lx,ly-3); c.lineTo(lx+10,ly-3); c.stroke(); c.setLineDash([]);
+    const notes = jerk ? ['straight up'] : [S.heightCm ? `${S.heightCm} cm lifter` : 'scaled to your pull'];
+    if(!jerk && LIFTS[S.lift].power) notes.push('full-lift pull, high catch');
+    if(!jerk && S.start!=='floor') notes.push('from your start height');
+    c.fillStyle='#c8cdd3'; c.fillText(`Typical elite (${notes.join(', ')})`, lx+14, ly+1); ly+=15;
+    if(!jerk){ c.fillStyle='#8a929c'; c.fillText('faint = recovery after the catch', lx, ly+1); } }
+}
+function drawVelChart(){
+  const r=S.result; if(!r || !r.n) return;
+  const {c,w,h}=chartCanvas($('#velChart'), 220);
+  const L=40, Rm=10, T=12, B=26, pw=w-L-Rm, ph=h-T-B;
+  const t0=r.t[0], t1=r.t[r.n-1]||t0+1;
+  let vmin=-0.2, vmax=0.4; r.vy.forEach(v=>{ if(v!=null){ vmin=Math.min(vmin,v); vmax=Math.max(vmax,v); } });
+  r.reps.forEach(rep=>{ if(rep.peakV!=null) vmax=Math.max(vmax,rep.peakV); });
+  vmax*=1.12; vmin=Math.max(-2.5, vmin*1.1);   // ignore the fast drop when the bar is dumped
+  const X=t=>L+(t-t0)/(t1-t0||1)*pw, Y=v=>T+(vmax-v)/(vmax-vmin)*ph;
+  r.reps.forEach((rep,i)=>{ c.fillStyle=REP_COLORS[i%REP_COLORS.length]+(S.sel===i?'40':'22'); c.fillRect(X(r.t[rep.s]),T,X(r.t[rep.e])-X(r.t[rep.s]),ph); });
+  c.font='11px system-ui,sans-serif'; c.fillStyle='#9aa3ad'; c.strokeStyle='#2c323b'; c.lineWidth=1;
+  const vstep=vmax-vmin>2?0.5:0.25;
+  for(let v=Math.ceil(vmin/vstep)*vstep; v<=vmax; v+=vstep){ c.beginPath(); c.moveTo(L,Y(v)); c.lineTo(L+pw,Y(v)); c.stroke(); c.textAlign='right'; c.fillText(v.toFixed(2),L-4,Y(v)+4); }
+  const tstep=(t1-t0)>20?5:(t1-t0)>8?2:1;
+  c.textAlign='center'; for(let t=Math.ceil(t0/tstep)*tstep; t<=t1; t+=tstep) c.fillText(t.toFixed(0)+'s', X(t), T+ph+16);
+  c.strokeStyle='rgba(255,255,255,.35)'; c.beginPath(); c.moveTo(L,Y(0)); c.lineTo(L+pw,Y(0)); c.stroke();
+  c.save(); c.beginPath(); c.rect(L,T,pw,ph); c.clip();
+  c.strokeStyle='#e8eaed'; c.lineWidth=1.6; c.beginPath(); let on=false;
+  for(let i=0;i<r.n;i++){ if(r.vy[i]==null){ on=false; continue; } if(!on){ c.moveTo(X(r.t[i]),Y(r.vy[i])); on=true; } else c.lineTo(X(r.t[i]),Y(r.vy[i])); }
+  c.stroke(); c.restore();
+  c.font='700 11px system-ui,sans-serif';
+  // peak pull speed (same value as the table; measured on unsmoothed data, so it can sit just above the line)
+  r.reps.forEach((rep,i)=>{ if(rep.peakV==null || rep.pvI==null) return; const pi=rep.pvI, v=rep.peakV;
+    c.fillStyle=REP_COLORS[i%REP_COLORS.length]; c.beginPath(); c.arc(X(r.t[pi]),Y(v),3,0,Math.PI*2); c.fill();
+    c.fillText(v.toFixed(2), X(r.t[pi]), Math.max(T+10, Y(v)-7)); });
+  const now=video.currentTime; if(now>=t0 && now<=t1){ c.strokeStyle='#ffd23f'; c.lineWidth=1.5; c.beginPath(); c.moveTo(X(now),T); c.lineTo(X(now),T+ph); c.stroke(); }
+}
+
+/* ------------------------------ exports ---------------------------- */
+function csv(rows){ return rows.map(r=>r.map(v=>v==null?'':(typeof v==='number'? +v.toFixed(4) : v)).join(',')).join('\n'); }
+function exportReps(){
+  const r=S.result; if(!r) return;
+  const defs=metricDefs(), slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+  const rows=[['lift','rep','start_s','end_s',...defs.map(m=>slug(m.l)+'_'+slug(m.u))]];
+  r.reps.forEach((p,i)=>rows.push([liftName(),i+1,r.t[p.s],r.t[p.e],...defs.map(m=>p[m.k])]));
+  download(new Blob([csv(rows)],{type:'text/csv'}),'barpath_reps.csv');
+}
+function exportFrames(){
+  const r=S.result; if(!r) return; const T=S.track, fl=r.floor??0, d=S.facing;
+  const x0=r.X.find(v=>v!=null)??0;
+  const rows=[['time_s','x_px','y_px','forward_cm','height_cm','up_speed_mps','rep','phase','detection']];
+  for(let i=0;i<r.n;i++){ const ri=r.repOf[i];
+    rows.push([r.t[i], r.sx[i]==null?null:r.sx[i]/S.scale, r.sy[i]==null?null:r.sy[i]/S.scale,
+    r.X[i]==null?null:(r.X[i]-x0)*d, r.Y[i]==null?null:r.Y[i]-fl, r.vy[i], ri>=0?ri+1:'', ri>=0?phaseAt(r.reps[ri],i):'', r.flag[i]||'lost']); }
+  download(new Blob([csv(rows)],{type:'text/csv'}),'barpath_frames.csv');
+}
+function exportSize(maxSide){ const sc=Math.min(1, maxSide/Math.max(S.vw,S.vh)); return [Math.round(S.vw*sc/2)*2, Math.round(S.vh*sc/2)*2]; }
+function exportPng(){
+  const [W,H]=exportSize(1920), c=document.createElement('canvas'); c.width=W; c.height=H;
+  paint(c.getContext('2d'),W,H,video.currentTime,{progressive:false,guides:$('#optGuides').checked,ref:$('#optRef').checked,hud:true});
+  c.toBlob(b=>download(b,'barpath.png'),'image/png');
+}
+async function exportVideo(){
+  if(!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream){ $('#expMsg').textContent='Video export is not supported in this browser. Try Chrome, Edge or a recent Safari.'; return; }
+  if(S.busy) return;
+  const [W,H]=exportSize(1280), c=document.createElement('canvas'); c.width=W; c.height=H; const cx=c.getContext('2d');
+  const types=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  const type=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
+  const btn=$('#expVideo'); btn.disabled=true; S.busy=true;
+  const opt={progressive:true,guides:$('#optGuides').checked,ref:$('#optRef').checked,hud:true};
+  const prevSel=S.sel; S.sel=null;
+  try{
+    video.pause(); const rate=video.playbackRate; video.playbackRate=1;
+    const t0=S.result.t[0];
+    await seekTo(t0); paint(cx,W,H,video.currentTime,opt);
+    const rec=new MediaRecorder(c.captureStream(30), type?{mimeType:type, videoBitsPerSecond:6e6}:undefined);
+    const chunks=[]; rec.ondataavailable=e=>{ if(e.data && e.data.size) chunks.push(e.data); };
+    const stopped=new Promise(res=>rec.onstop=res);
+    rec.start(250);
+    await video.play();
+    await new Promise(res=>{ const step=()=>{ paint(cx,W,H,video.currentTime,opt);
+      $('#expMsg').textContent=`Recording… ${((video.currentTime-t0)/(S.duration-t0)*100).toFixed(0)}%`;
+      if(video.ended || video.paused){ res(); return; } requestAnimationFrame(step); }; step(); });
+    const endAt=performance.now()+1200;  // hold the final frame with the full path for a moment
+    await new Promise(res=>{ const hold=()=>{ paint(cx,W,H,S.duration,{...opt,progressive:false}); if(performance.now()<endAt) requestAnimationFrame(hold); else res(); }; hold(); });
+    rec.stop(); await stopped;
+    video.playbackRate=rate;
+    const mt=(rec.mimeType||type||'video/webm'), ext=mt.includes('mp4')?'mp4':'webm';
+    download(new Blob(chunks,{type:mt}),'barpath.'+ext);
+    $('#expMsg').textContent=`Saved barpath.${ext}` + (ext==='webm'?' (plays in Chrome/Edge/VLC; upload to most apps works too).':'.');
+  }catch(e){ $('#expMsg').textContent='Video export failed: '+e.message; }
+  S.sel=prevSel; S.busy=false; btn.disabled=false; drawStage();
+}
+
+/* --------------------------- critique prompt ------------------------ */
+function buildCritique(){
+  const r=S.result, L=LIFTS[S.lift], name=liftName(), defs=metricDefs(), out=[], floorStart=S.start==='floor';
+  const notes=$('#critNotes').value.trim();
+  out.push(`# ${name}: bar path review request`, '');
+  out.push(`I filmed my ${name.toLowerCase()} side-on and tracked the bar with a 2D bar path tracker (it follows the centre of the plate nearest the camera). `+
+    `Please review it as an experienced weightlifting coach, using the data below.`, '');
+  out.push('## About me and the set');
+  out.push(`- Lift: ${name}`);
+  out.push(`- Start position: ${STARTS[S.start].name}`);
+  out.push(`- Catch: ${L.power ? 'power (caught high, hips above parallel)' : 'full squat (or split if that is how I catch)'}`);
+  out.push(`- My height: ${S.heightCm ? S.heightCm+' cm' : 'not given'}`);
+  out.push(`- Weight on the bar: ${S.loadKg ? S.loadKg+' kg' : 'not given'}`);
+  out.push(`- Reps/attempts detected: ${r.reps.length}`);
+  if(notes) out.push(`- My notes: ${notes}`);
+  out.push('', '## How to read the data');
+  out.push(`- x = horizontal bar position in cm, relative to where the pull started${floorStart?' (bar left the floor)':''}. + = forward (towards my toes, away from me), − = back towards me.`);
+  out.push((floorStart ? '- y = bar height in cm above where the bar left the floor (the bar centre starts about '+(S.plateCm/2)+' cm above the floor).' : '- y = bar height in cm above where the pull started (the hang position), not above the floor. Heights above the floor are given in the results where the floor was visible.')+' vy = vertical bar speed in m/s, + = up.');
+  out.push(`- Tracking quality: plate found in ${(r.found*100).toFixed(0)}% of frames${r.fitted?` (${r.fitted} frames estimated from a partly hidden plate)`:''}; scale from a ${S.plateCm} cm plate; about ${S.fps} frames per second.`);
+  out.push('- Limits: one 2D side view, bar path only (no joint angles). Errors of 1–2 cm and a few hundredths of m/s are normal.');
+  out.push('', '## Results per rep');
+  r.reps.forEach((rep,i)=>{
+    out.push(`### Rep ${i+1}`);
+    for(const m of defs){ const ev=evalMetric(rep,m); if(ev.yours==='–') continue;
+      const ref=ev.ref.replace(/ \(enter your height to compare\)/,'');
+      out.push(`- ${m.l}: ${ev.yours.replace(/your height/g,'my height')}` + (ref ? ` | typical elite: ${ref}` + (ev.status!=='na' ? ` → ${STATUS_TXT[ev.status].replace(/^[^ ]+ /,'')}` : '') : '')); }
+    const ph=(rep.phases||[]).map(p=>`${p.name} ${r.t[p.a].toFixed(2)}–${r.t[p.b].toFixed(2)} s`).join('; ');
+    if(ph) out.push(`- Phases (video time): ${ph}`);
+  });
+  out.push('', '## Elite reference used');
+  out.push('Approximate typical ranges from published biomechanics studies of elite weightlifters doing full snatches and cleans from the floor (values marked ≈ are rough estimates). There is no single ideal path: treat these as a guide, not rules.');
+  out.push(`Typical elite ${L.kind} pattern: the bar moves back towards the lifter in the first pull (≈2–8 cm), moves forward only a little in the second pull (≈0–4 cm), then loops back as the lifter pulls under, and is usually caught a few cm behind where it left the floor.`+
+    (L.jerk?' In the jerk the bar should dip and drive close to straight up, finishing over or slightly behind the rack position.':''));
+  if(!floorStart) out.push(`This was a ${STARTS[S.start].name.toLowerCase()} start, so there is no first pull: the reference path shown in the app is the elite floor path from the same height upward. The tracker’s ranges for hang lifts are estimates, not published values.`);
+  if(L.power) out.push('This was a power variation, caught high, so the drop under is expected to be smaller than in the full lift. The tracker’s power-lift ranges are estimates, not published values.');
+  out.push('', '## Bar path samples (every ~0.04 s)');
+  out.push('rep, t_s, x_cm, y_cm, vy_mps, phase');
+  r.reps.forEach((rep,i)=>{ let lastT=-1; const X0=r.X[rep.s], Y0=r.Y[rep.s];
+    for(let j=rep.s;j<=rep.e;j++){ if(r.X[j]==null) continue; if(r.t[j]-lastT<0.038 && j!==rep.e) continue; lastT=r.t[j];
+      out.push([i+1, r.t[j].toFixed(3), ((r.X[j]-X0)*S.facing).toFixed(1), (r.Y[j]-Y0).toFixed(1), r.vy[j]==null?'':r.vy[j].toFixed(2), phaseAt(rep,j)].join(', ')); } });
+  out.push('', '## What I want from you');
+  out.push('1. Describe what my bar path shows, phase by phase, in plain language.');
+  out.push('2. Compare it with the typical elite pattern: where I am within range, where I differ, and whether each difference actually matters'+(floorStart&&!L.power?'.':' for this variation.'));
+  out.push(`3. Give my top 3 priorities to improve, each with: the likely cause, one coaching cue, 1–2 drills, and what should change in this data when I fix it.`);
+  if(r.reps.length>1) out.push('4. Note any changes across reps (fatigue, consistency).');
+  out.push(`${r.reps.length>1?5:4}. Say what you can't judge from bar path alone and what extra video (angle, speed) would help.`);
+  out.push('Keep it practical and concise.');
+  return out.join('\n');
+}
+function openCritique(){
+  if(!S.result) return;
+  $('#critText').value=buildCritique(); $('#critMsg').textContent='';
+  $('#critModal').hidden=false;
+}
+async function copyCritique(){
+  const ta=$('#critText'), txt=ta.value;
+  try{ await navigator.clipboard.writeText(txt); }
+  catch(e){ ta.focus(); ta.select(); try{ document.execCommand('copy'); }catch(_){} }
+  $('#critMsg').textContent='Copied ✓ Now paste it into a new Claude chat.';
+}
+
+/* ---------------------------- UI wiring ---------------------------- */
+function updateTimeUI(){
+  if(!S.duration) return;
+  $('#timeLbl').textContent=`${video.currentTime.toFixed(2)} / ${S.duration.toFixed(2)} s`;
+  if(document.activeElement!==$('#scrub')) $('#scrub').value=Math.round(video.currentTime/S.duration*1000);
+  $('#playBtn').textContent = video.paused ? '▶' : '❚❚';
+}
+function loop(){ drawStage(); updateTimeUI(); if(!video.paused && !video.ended) S.raf=requestAnimationFrame(loop); }
+
+$('#file').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) loadFile(f); e.target.value=''; });
+video.addEventListener('play', ()=>{ cancelAnimationFrame(S.raf); if(!S.busy) loop(); });
+video.addEventListener('pause', ()=>{ if(!S.busy){ drawStage(); updateTimeUI(); } });
+video.addEventListener('seeked', ()=>{ if(!S.busy){ drawStage(); updateTimeUI(); } });
+video.addEventListener('ended', ()=>updateTimeUI());
+video.addEventListener('error', ()=>{ if(S.url) showLoadError(CODEC_MSG); });
+
+$('#playBtn').onclick=()=>{ if(S.busy) return; if(video.paused){ if(video.ended || video.currentTime>=S.duration-0.01) video.currentTime=S.result?S.result.t[0]:0; video.play(); } else video.pause(); };
+$('#backBtn').onclick=()=>{ if(!S.busy){ video.pause(); seekTo(video.currentTime-1/S.fps); } };
+$('#fwdBtn').onclick=()=>{ if(!S.busy){ video.pause(); seekTo(video.currentTime+1/S.fps); } };
+$('#scrub').addEventListener('input', e=>{ if(S.busy) return; video.pause(); video.currentTime=e.target.value/1000*S.duration; });
+$('#rate').onchange=e=>{ video.playbackRate=+e.target.value; };
+$('#optProg').onchange=drawStage; $('#optGuides').onchange=drawStage;
+
+stage.addEventListener('click', e=>{
+  if(S.mode!=='setup' || S.busy || !S.pw) return;
+  const rc=stage.getBoundingClientRect();
+  onTap((e.clientX-rc.left)/rc.width*S.pw, (e.clientY-rc.top)/rc.height*S.ph);
+});
+$('#tol').addEventListener('input', e=>{ S.tol=+e.target.value; $('#tolVal').textContent=S.tol; if(S.tap) calibrateAtTap(); });
+async function calibrateAtTap(){ if(Math.abs(video.currentTime-S.tap.time)>1e-3) await seekTo(S.tap.time); calibrate(); }
+$('#plateCm').addEventListener('change', e=>{ const v=+e.target.value; S.plateCm = v>=10 && v<=60 ? v : 45; e.target.value=S.plateCm; if(S.tap) calibrate(); });
+$('#trackBtn').onclick=runTracking;
+$('#cancelBtn').onclick=()=>{ S.cancel=true; };
+$('#retrackBtn').onclick=async()=>{ video.pause(); $('#results').hidden=true; S.result=null; S.sel=null; setMode('setup'); if(S.tap){ await seekTo(S.tap.time); calibrate(); } };
+$('#facingSeg').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return;
+  S.facing=+b.dataset.f; document.querySelectorAll('#facingSeg button').forEach(x=>x.classList.toggle('on',x===b));
+  computeMetrics(); renderResults(); drawStage(); drawCharts(); });
+$('#repTable').addEventListener('click', e=>{ const tr=e.target.closest('tr[data-i]'); if(!tr) return;
+  const i=+tr.dataset.i; S.sel = S.sel===i ? null : i;
+  renderResults(); drawCharts();
+  if(S.sel!=null){ video.pause(); seekTo(S.result.t[S.result.reps[i].e]); } else drawStage(); });
+$('#zoom').onchange=drawPathChart;
+['#lift','#lift2'].forEach(id=>$(id).onchange=e=>{ S.sel=null; setLift(e.target.value); });
+['#start','#start2'].forEach(id=>$(id).onchange=e=>{ S.sel=null; setLift(null, e.target.value); });
+$('#phaseSeg').addEventListener('click', e=>{ const b=e.target.closest('button'); if(!b) return;
+  S.chartPhase=b.dataset.p; document.querySelectorAll('#phaseSeg button').forEach(x=>x.classList.toggle('on',x===b)); drawPathChart(); });
+$('#optRef').onchange=drawStage;
+$('#heightCm').addEventListener('input', e=>{ const v=+e.target.value; S.heightCm = v>=120 && v<=230 ? v : null; if(S.result){ renderResults(); drawStage(); drawPathChart(); } });
+$('#loadKg').addEventListener('input', e=>{ const v=+e.target.value; S.loadKg = v>0 ? v : null; });
+$('#critBtn').onclick=openCritique;
+$('#critClose').onclick=()=>{ $('#critModal').hidden=true; };
+$('#critModal').addEventListener('click', e=>{ if(e.target.id==='critModal') $('#critModal').hidden=true; });
+$('#critNotes').addEventListener('input', ()=>{ $('#critText').value=buildCritique(); });
+$('#critCopy').onclick=copyCritique;
+$('#critDl').onclick=()=>download(new Blob([$('#critText').value],{type:'text/plain'}),'barpath_critique_prompt.txt');
+$('#critImg').onclick=exportPng;
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') $('#critModal').hidden=true; });
+setLift(S.lift);
+$('#expReps').onclick=exportReps; $('#expFrames').onclick=exportFrames; $('#expPng').onclick=exportPng; $('#expVideo').onclick=exportVideo;
+let rzT; window.addEventListener('resize', ()=>{ clearTimeout(rzT); rzT=setTimeout(()=>{ layoutStage(); if(S.result && !$('#results').hidden) drawCharts(); }, 120); });
+</script>
+</body>
+</html>
